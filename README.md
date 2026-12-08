@@ -1,19 +1,10 @@
----
-title: Aurora Bridge
-emoji: 🌌
-colorFrom: green
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
----
-
 # Aurora Bridge
 
 A complete, mobile-first contract bridge table with **WJ Mini**, three levels of bots, public and private multiplayer rooms, bidding and card-play coaching, English/Polish UI, dark mode, friends, spectators, chat, Elo ratings, and achievements.
 
-**Play:** [https://micpilar-bridge.hf.space](https://micpilar-bridge.hf.space)
+**Play:** [https://micpilar-bridge.onrender.com](https://micpilar-bridge.onrender.com)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/micpilar/bridge)
 
 ![Aurora Bridge](public/icon-512.png)
 
@@ -99,15 +90,25 @@ Without the three Supabase values, accounts and social features are disabled; ev
 
 The client signs up and signs in directly with Supabase Auth. All profile, friend, rating, and history writes go through the Fastify server with the service-role key.
 
-## Deploying to Hugging Face Spaces
+## Deploying to Render
 
-This repository is ready for a free Docker Space:
+The repository includes [`render.yaml`](render.yaml) for a free Render Blueprint. The live deployment runs as a native Node web service in Frankfurt, which keeps WebSockets working without Docker.
 
-1. Create a Docker Space named `bridge` under your account.
-2. Add repository secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` (optional).
-3. Push this repository to the Space. The included `Dockerfile` builds the client and server and listens on port `7860`.
+1. Open the [Deploy to Render](https://render.com/deploy?repo=https://github.com/micpilar/bridge) link and sign in with GitHub. No card is required for the free plan.
+2. Review the `micpilar-bridge` service. Enter `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` when prompted, or leave them blank to run without accounts.
+3. Approve the Blueprint. Render installs dependencies, builds the client and server, and starts `node dist/server/index.js`.
+4. The health check is `/api/health`; the public URL is shown on the service page.
 
-Free Spaces sleep after inactivity and keep no persistent disk. Rooms live in memory by design, so a sleeping or restarted Space clears live tables; accounts and ratings remain in Supabase.
+The free instance sleeps after 15 minutes without HTTP or WebSocket traffic. The next request takes a few seconds to wake it. The disk is ephemeral, so a restart clears in-memory rooms and live tables; accounts, ratings, friends, and match history remain in Supabase.
+
+The included `Dockerfile` still works for any Docker host. It builds the client and server and listens on port `7860`:
+
+```bash
+docker build -t aurora-bridge .
+docker run --rm -p 7860:7860 --env-file .env aurora-bridge
+```
+
+Hugging Face Docker Spaces now require a paid PRO subscription, so the free deployment path is Render. Static Spaces cannot run the authoritative Socket.IO server.
 
 ## Tests
 
