@@ -1,0 +1,1002 @@
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Copy,
+  Eye,
+  Flag,
+  Hand,
+  Lightbulb,
+  Link2,
+  Loader2,
+  Menu,
+  MessageCircle,
+  Play,
+  Settings,
+  Sparkles,
+  Trophy,
+  X
+} from 'lucide-react';
+import type { AuctionCall, Card, Call, Seat } from '../../engine/types';
+import { SEATS, STRAINS } from '../../engine/types';
+import { currentBidder, lastBid, lastBidder, legalCalls } from '../../engine/auction';
+import { hcp, sideOf } from '../../engine/cards';
+import type { RoomView, SeatConfig } from '../../shared/protocol';
+import { useApp } from '../store';
+import { useLang } from '../i18n';
+import {
+  callLabel,
+  cardKey,
+  cardLabel,
+  cn,
+  contractLabel,
+  isVulnerableFor,
+  scoringLabel,
+  seatPosition,
+  sortCards,
+  vulnerabilityLabel
+} from '../lib';
+import { Avatar } from './Avatar';
+import { CardBacks, PlayingCard } from './PlayingCard';
+import { ChatPanel } from './ChatPanel';
+import { CountdownLine } from './Timer';
+import { Drawer, Modal } from './Overlay';
+import { useTheme } from '../theme';
+
+function RoleChip({ role }: { role?: string }) {
+  if (!role) return null;
+  return <span className="rounded bg-[rgba(255,255,255,0.12)] px-1.5 py-0.5 text-[0.52rem] font-black uppercase tracking-wider">{role}</span>;
+}
+
+function SeatPod({
+  seat,
+  config,
+  active,
+  role,
+  handCount,
+  dealer,
+  vulnerable,
+  align = 'left',
+  spectator
+}: {
+  seat: Seat;
+  config: SeatConfig;
+  active: boolean;
+  role?: string;
+  handCount: number;
+  dealer?: boolean;
+  vulnerable?: boolean;
+  align?: 'left' | 'center' | 'right';
+  spectator?: boolean;
+}) {
+  const { t } = useLang();
+  const bot = config.kind === 'bot';
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1', align === 'center' ? 'items-center' : align === 'right' ? 'items-end' : 'items-start')}>
+      <div className={cn('seat-pod', active && 'turn', spectator && 'you')}>
+        <Avatar name={config.name || seat} seed={seat} size="sm" bot={bot} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1">
+            <span className="seat-name">{config.name || t('Open seat', 'Wolne miejsce')}</span>
+            {dealer && <span className="text-[0.52rem] font-black text-[#f0c884]">D</span>}
+          </div>
+          <div className="seat-meta">
+            <span>{seat}</span>
+            {config.kind === 'bot' ? <span> · {config.level ?? 'club'}</span> : null}
+            {vulnerable ? <span className="text-[#f0c884]"> · VUL</span> : null}
+          </div>
+        </div>
+        <RoleChip role={role} />
+      </div>
+      <div className={cn('flex items-center gap-1', align === 'right' && 'justify-end')}>
+        <CardBacks count={handCount} max={4} small />
+        <span className="text-[0.58rem] font-bold text-[rgba(243,251,246,0.55)]">{handCount}</span>
+        {active && <span className="badge-dot online" />}
+      </div>
+    </div>
+  );
+}
+
+function CallPill({ entry, onClick }: { entry: AuctionCall; onClick?: () => void }) {
+  const isPass = entry.call.type === 'pass';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--surface-3)] px-1.5 py-0.5 text-[0.67rem] font-extrabold leading-none transition hover:border-[var(--accent)]',
+        isPass && 'opacity-55',
+        entry.alert && 'border-[color-mix(in_srgb,var(--gold)_55%,transparent)] bg-[color-mix(in_srgb,var(--gold)_8%,transparent)]'
+      )}
+      title={entry.alert ? 'Conventional call — tap for the meaning' : undefined}
+    >
+      <span className="text-[0.52rem] font-black text-[var(--faint)]">{entry.seat}</span>
+      {callLabel(entry.call)}
+      {entry.alert && <span className="text-[var(--gold)]">!</span>}
+    </button>
+  );
+}
+
+export function GameTable({ room }: { room: RoomView }) {
+  const navigate = useNavigate();
+  const playCard = useApp((state) => state.playCard);
+  const call = useApp((state) => state.call);
+  const requestHint = useApp((state) => state.requestHint);
+  const hint = useApp((state) => state.hint);
+  const hintLoading = useApp((state) => state.hintLoading);
+  const setHint = useApp((state) => state.setHint);
+  const notify = useApp((state) => state.notify);
+  const claim = useApp((state) => state.claim);
+  const concede = useApp((state) => state.concede);
+  const leaveRoom = useApp((state) => state.leaveRoom);
+  const nextBoard = useApp((state) => state.nextBoard);
+  const inviteFriend = useApp((state) => state.inviteFriend);
+  const { t } = useLang();
+  const { lang } = useLang();
+  void useTheme();
+
+  const [chatOpen, setChatOpen] = useState(false);
+  const [scoreOpen, setScoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
+  const [concedeOpen, setConcedeOpen] = useState(false);
+  const [selectedCall, setSelectedCall] = useState<number | null>(null);
+  const [selected, setSelected] = useState<{ card: Card; asDummy: boolean } | null>(null);
+  const [claimTricks, setClaimTricks] = useState(0);
+
+  const storeFriends = useApp((state) => state.friends);
+  const game = room.game;
+  const board = game?.board ?? null;
+  const play = board?.play ?? null;
+  const spectator = room.yourSeat === 'spectator';
+  const viewerSeat: Seat = room.yourSeat && room.yourSeat !== 'spectator' ? room.yourSeat : 'S';
+  const isHost = room.hostKey === room.selfKey;
+  const auctionState = useMemo(
+    () => (board ? { dealer: board.dealer, vulnerability: board.vulnerability, calls: board.auction } : null),
+    [board?.dealer, board?.vulnerability, board?.auction]
+  );
+  const legal = useMemo(() => (auctionState ? legalCalls(auctionState) : []), [auctionState]);
+  const legalKeys = useMemo(() => new Set(legal.map(callKey)), [legal]);
+  const auctionTurn = Boolean(!spectator && board?.status === 'auction' && auctionState && currentBidder(auctionState) === viewerSeat);
+  const playTurn = Boolean(!spectator && play?.status === 'playing' && play.controllable);
+  const declared = play ? sideOf(play.declarer) : null;
+  const declarerTricks = play && declared ? play.tricksWon[declared] : 0;
+  const target = play ? play.contract.level + 6 : 0;
+  const remaining = play ? Math.max(0, 13 - play.tricks.length) : 0;
+  const currentCalls = board?.auction ?? [];
+  const topSeat = nextSeatBy(viewerSeat, 2);
+  const leftSeat = nextSeatBy(viewerSeat, 1);
+  const rightSeat = nextSeatBy(viewerSeat, 3);
+  const bid = auctionState ? lastBid(auctionState) : null;
+  const bidder = auctionState ? lastBidder(auctionState) : null;
+  const lastTrick = play && play.tricks.length > 0 ? play.tricks[play.tricks.length - 1] : null;
+  const displayTrick = play && play.currentTrick.length > 0 ? play.currentTrick : lastTrick?.cards ?? [];
+  const displayIsLast = Boolean(play && play.currentTrick.length === 0 && lastTrick);
+  const wjWasFallback = hint?.suggestions.some((suggestion) => suggestion.rule === 'natural-fallback');
+
+  const onlineFriends = storeFriends.filter((friend) => friend.online);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [play?.currentPlayer, play?.tricks.length, board?.status]);
+
+  useEffect(() => {
+    if (play && play.status === 'playing') setClaimTricks(Math.max(1, 13 - play.tricks.length));
+  }, [play?.tricks.length, play?.status]);
+
+  if (!game || !board) {
+    return (
+      <div className="empty-state">
+        <Loader2 className="animate-spin" size={22} />
+        <p>{t('Dealing the table…', 'Rozdawanie stołu…')}</p>
+      </div>
+    );
+  }
+
+  const canAct = auctionTurn || playTurn;
+  const selectedLegal = Boolean(
+    selected &&
+      play?.legal.some((card) => card.suit === selected.card.suit && card.rank === selected.card.rank)
+  );
+  const hintKeys = new Set((hint?.cards ?? []).map((entry) => cardKey(entry.card)));
+  const dummyVisible = Boolean(play && (spectator || play.dummy !== viewerSeat));
+  const dummyIsActive = Boolean(play && play.currentPlayer === play.dummy && playTurn);
+  const handIsActive = Boolean(play && playTurn && play.currentPlayer === viewerSeat);
+  const myHand = sortCards(play?.myHand ?? board.myHand ?? []);
+  const dummyHand = sortCards(play?.dummyHand ?? []);
+  const viewerConfig = room.seats[viewerSeat];
+  const myRole = spectator ? t('Spectator', 'Widz') : undefined;
+
+  const roleFor = (seat: Seat): string | undefined => {
+    if (play) {
+      if (seat === play.declarer) return t('Declarer', 'Rozgrywający');
+      if (seat === play.dummy) return t('Dummy', 'Dziadek');
+      return t('Defence', 'Obrona');
+    }
+    if (board.status === 'auction' && seat === board.dealer) return t('Dealer', 'Rozdaje');
+    return undefined;
+  };
+
+  const activeSeat = play && play.status === 'playing'
+    ? play.currentPlayer
+    : board.status === 'auction' && auctionState
+      ? currentBidder(auctionState)
+      : null;
+
+  const turnText = (() => {
+    if (spectator) return t('Spectating', 'Oglądasz');
+    if (board.status === 'auction') {
+      if (auctionTurn) return t('Your turn to bid', 'Twoja kolej licytacji');
+      return activeSeat ? t(`${room.seats[activeSeat].name ?? activeSeat} is thinking…`, `${room.seats[activeSeat].name ?? activeSeat} myśli…`) : '';
+    }
+    if (play?.status === 'claim') return t('Claim on the table', 'Roszczenie na stole');
+    if (play) {
+      if (playTurn) return play.currentPlayer === play.dummy ? t('Play dummy’s card', 'Zagraj kartę dziadka') : t('Your turn to play', 'Twoja kolej zagrania');
+      return t(`${room.seats[play.currentPlayer].name ?? play.currentPlayer} to play`, `${room.seats[play.currentPlayer].name ?? play.currentPlayer} zagrywa`);
+    }
+    return '';
+  })();
+
+  const attemptPlay = async (card: Card, asDummy = false) => {
+    if (!playTurn) return;
+    if (asDummy && !dummyIsActive) return;
+    const isLegal = play?.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
+    if (!isLegal) return;
+    if (selected && selected.card.suit === card.suit && selected.card.rank === card.rank) {
+      setSelected(null);
+      await playCard(card, asDummy);
+      return;
+    }
+    setSelected({ card, asDummy });
+  };
+
+  const chooseCall = async (choice: Call) => {
+    const ok = await call(choice);
+    if (ok) {
+      setHint(null);
+      setSelectedCall(null);
+    }
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      notify(t('Room code copied.', 'Kod pokoju skopiowany.'), 'success');
+    } catch {
+      notify(room.code);
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/room/${room.code}`);
+      notify(t('Invite link copied.', 'Link zaproszenia skopiowany.'), 'success');
+    } catch {
+      notify(`${window.location.origin}/room/${room.code}`);
+    }
+  };
+
+  return (
+    <div className="game-screen !pb-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            className="icon-btn shrink-0"
+            onClick={() => navigate('/')}
+            title={t('Back to the lobby', 'Wróć do poczekalni')}
+          >
+            <ArrowLeft size={17} />
+          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="truncate text-[0.92rem] font-extrabold">{room.name}</h1>
+              <button type="button" className="chip !py-0.5 !text-[0.58rem]" onClick={copyCode} title={t('Copy room code', 'Kopiuj kod pokoju')}>
+                {room.code} <Copy size={9} />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.62rem] faint">
+              <span>{scoringLabel(game.mode)}</span>
+              <span>·</span>
+              <span>{t('Board', 'Rozdanie')} {board.boardNumber}/{game.boards.length}</span>
+              <span>·</span>
+              <span>{t('Dealer', 'Rozdaje')} {board.dealer}</span>
+              <span>·</span>
+              <span className="vuln {board.vulnerability}">{vulnerabilityLabel(board.vulnerability)} {t('vul', 'strefa')}</span>
+              <span>·</span>
+              <span>{game.scores.NS} : {game.scores.EW}</span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {spectator && <span className="chip accent"><Eye size={11} /> {t('Watching', 'Widz')}</span>}
+          <button type="button" className="icon-btn !h-9 !w-9" onClick={() => setScoreOpen(true)} aria-label={t('Scoreboard', 'Wyniki')} title={t('Scoreboard', 'Wyniki')}>
+            <Trophy size={16} />
+          </button>
+          <button type="button" className="icon-btn !h-9 !w-9" onClick={() => setChatOpen(true)} aria-label={t('Chat', 'Czat')} title={t('Chat', 'Czat')} data-chat>
+            <MessageCircle size={16} />
+          </button>
+          <button type="button" className="icon-btn !h-9 !w-9" onClick={() => setMenuOpen(true)} aria-label={t('Table menu', 'Menu stołu')} title={t('Table menu', 'Menu stołu')}>
+            <Menu size={17} />
+          </button>
+        </div>
+      </div>
+
+      {(room.auctionDeadline || room.playDeadline) && board.status !== 'scored' && (
+        <div className="mb-2 px-1">
+          <CountdownLine deadline={room.auctionDeadline ?? room.playDeadline} />
+        </div>
+      )}
+
+      <section className="table-shell">
+        <div className="table-inner">
+          <div className="flex justify-center">
+            <SeatPod
+              seat={topSeat}
+              config={room.seats[topSeat]}
+              active={activeSeat === topSeat}
+              role={roleFor(topSeat)}
+              handCount={play?.handCounts[topSeat] ?? 13}
+              dealer={board.dealer === topSeat}
+              vulnerable={isVulnerableFor(board.vulnerability, topSeat)}
+              align="center"
+            />
+          </div>
+
+          <div className="table-mid">
+            <div className="side-seat">
+              <SeatPod
+                seat={leftSeat}
+                config={room.seats[leftSeat]}
+                active={activeSeat === leftSeat}
+                role={roleFor(leftSeat)}
+                handCount={play?.handCounts[leftSeat] ?? 13}
+                dealer={board.dealer === leftSeat}
+                vulnerable={isVulnerableFor(board.vulnerability, leftSeat)}
+              />
+            </div>
+
+            <div className="trick-area">
+              <div className="center-mat" />
+              {displayTrick.map((entry) => {
+                const pos = seatPosition(viewerSeat, entry.seat);
+                return (
+                  <div key={`${entry.seat}-${cardKey(entry.card)}`} className={cn('trick-slot', pos)}>
+                    <div className={cn(displayIsLast && 'opacity-60')}>
+                      <PlayingCard
+                        card={entry.card}
+                        className="trick-card"
+                        playable={false}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="trick-slot center">
+                <div className="center-status">
+                  {play && play.contract ? (
+                    <>
+                      <span className="contract-big">
+                        {contractLabel(play.contract, false)}
+                      </span>
+                      <span className="contract-sub">
+                        {t('by', 'przez')} {play.declarer} · {t('needs', 'potrzeba')} {target}
+                      </span>
+                      <div className="mt-1 w-24">
+                        <div className="mb-1 flex items-center justify-between text-[0.55rem] font-black uppercase tracking-wider opacity-70">
+                          <span>{declarerTricks}</span>
+                          <span>{target}</span>
+                        </div>
+                        <div className="h-1 overflow-hidden rounded-full bg-[rgba(0,0,0,0.28)]">
+                          <span className="block h-full rounded-full bg-[#efcf8f]" style={{ width: `${Math.min(100, (declarerTricks / target) * 100)}%` }} />
+                        </div>
+                      </div>
+                      <span className="mt-1 text-[0.58rem] font-bold opacity-70">
+                        {play.status !== 'playing'
+                          ? board.status === 'scored'
+                            ? t('Scored', 'Zaliczone')
+                            : t('Play complete', 'Rozgrywka zakończona')
+                          : displayIsLast
+                            ? t('Last trick', 'Poprzednia lewa')
+                            : play.currentTrick.length === 0
+                              ? `${play.currentPlayer} ${t('to lead', 'wychodzi')}`
+                              : `${play.currentPlayer} ${t('to play', 'zagrywa')}`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="contract-sub">{t('Auction', 'Licytacja')}</span>
+                      <span className="contract-big">{bid ? callLabel(bid) : '—'}</span>
+                      <span className="text-[0.6rem] font-bold opacity-70">
+                        {bidder ? `${bidder} · ${t('highest bid', 'najwyższa odzywka')}` : t('Waiting for the first bid', 'Czekamy na pierwszą odzywkę')}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="side-seat right">
+              <SeatPod
+                seat={rightSeat}
+                config={room.seats[rightSeat]}
+                active={activeSeat === rightSeat}
+                role={roleFor(rightSeat)}
+                handCount={play?.handCounts[rightSeat] ?? 13}
+                dealer={board.dealer === rightSeat}
+                vulnerable={isVulnerableFor(board.vulnerability, rightSeat)}
+                align="right"
+              />
+            </div>
+          </div>
+
+          {(board.status === 'auction' || spectator) && (
+            <div className="flex justify-center pt-1">
+              <SeatPod
+                seat={viewerSeat}
+                config={room.seats[viewerSeat]}
+                active={!spectator && activeSeat === viewerSeat}
+                role={roleFor(viewerSeat)}
+                handCount={13}
+                dealer={board.dealer === viewerSeat}
+                vulnerable={isVulnerableFor(board.vulnerability, viewerSeat)}
+                align="center"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-[rgba(244,255,249,0.1)] pt-2 text-[0.6rem] font-bold text-[rgba(243,251,246,0.62)]">
+            {play ? (
+              <>
+                <span>{t('Tricks', 'Lewy')}: NS {play.tricksWon.NS} · EW {play.tricksWon.EW}</span>
+                <span>{t('Trick', 'Lewa')} {play.tricks.length + 1}/13</span>
+              </>
+            ) : (
+              <span>{t('Table', 'Stół')} {SEATS.join(' · ')}</span>
+            )}
+            {spectator && <span className="text-[#efcf8f]">{t('Spectators cannot see the concealed hands', 'Widzowie nie widzą ukrytych rąk')}</span>}
+          </div>
+        </div>
+      </section>
+
+      {board.status === 'auction' && auctionState && (
+        <section className="panel mt-3 p-3 md:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]"><Sparkles size={15} /></span>
+              <div>
+                <p className="text-[0.82rem] font-extrabold">{t('Auction', 'Licytacja')}</p>
+                <p className="text-[0.62rem] faint">{t('Dealer', 'Rozdaje')} {board.dealer} · {t('vulnerable', 'strefa')} {vulnerabilityLabel(board.vulnerability)}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {auctionTurn && <span className="turn-indicator"><span className="badge-dot online" /> {t('Your turn', 'Twoja kolej')}</span>}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void requestHint()} disabled={!auctionTurn || hintLoading}>
+                {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
+                {t('Hint', 'Podpowiedź')}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="text-[0.66rem] font-extrabold">{t('Your hand', 'Twoja ręka')}</span>
+              <span className="text-[0.6rem] faint">{myHand.length} {t('cards', 'kart')} · {hcp(myHand)} HCP</span>
+            </div>
+            <div className="hand fan auction-hand">
+              {myHand.map((card, index) => (
+                <PlayingCard key={cardKey(card)} card={card} index={index} />
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-1">
+            {currentCalls.length === 0 ? (
+              <p className="text-[0.72rem] faint">{t('No calls yet. The dealer opens the auction.', 'Brak odzywek. Rozdający otwiera licytację.')}</p>
+            ) : (
+              currentCalls.map((entry, index) => (
+                <CallPill
+                  key={`${entry.seat}-${index}`}
+                  entry={entry}
+                  onClick={() => setSelectedCall(selectedCall === index ? null : index)}
+                />
+              ))
+            )}
+          </div>
+
+          {selectedCall != null && currentCalls[selectedCall] && (
+            <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2.5 text-[0.73rem] leading-relaxed">
+              <div className="mb-1 flex items-center gap-1.5">
+                <span className="font-extrabold">{currentCalls[selectedCall]!.seat} · {callLabel(currentCalls[selectedCall]!.call)}</span>
+                {currentCalls[selectedCall]!.alert
+                  ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
+                  : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
+                <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => setSelectedCall(null)} aria-label="Close"><X size={13} /></button>
+              </div>
+              <p className="muted">
+                {lang === 'pl'
+                  ? currentCalls[selectedCall]!.explanationPl ?? currentCalls[selectedCall]!.explanation ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')
+                  : currentCalls[selectedCall]!.explanation ?? currentCalls[selectedCall]!.explanationPl ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')}
+              </p>
+            </div>
+          )}
+
+          {hint && hint.suggestions.length > 0 && (
+            <div className="mt-2 rounded-xl border border-[color-mix(in_srgb,var(--gold)_35%,transparent)] bg-[color-mix(in_srgb,var(--gold)_6%,transparent)] p-2.5">
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <Lightbulb size={13} className="text-[var(--gold)]" />
+                <span className="text-[0.7rem] font-extrabold">{t('WJ coach suggests', 'Trener WJ proponuje')}</span>
+                {wjWasFallback && <span className="chip !py-0 !text-[0.54rem]">{t('natural fallback', 'naturalne przejście')}</span>}
+              </div>
+              <div className="space-y-1.5">
+                {hint.suggestions.slice(0, 4).map((suggestion, index) => (
+                  <button
+                    key={`${callLabel(suggestion.call)}-${index}`}
+                    type="button"
+                    className="flex w-full items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-solid)] p-2 text-left transition hover:border-[var(--accent)]"
+                    onClick={() => void chooseCall(suggestion.call)}
+                  >
+                    <span className="grid h-7 min-w-8 place-items-center rounded-md bg-[var(--accent-soft)] px-1 font-display text-[0.9rem] font-semibold text-[var(--accent)]">{callLabel(suggestion.call)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1">
+                        <span className="text-[0.73rem] font-extrabold">{lang === 'pl' ? suggestion.explanationPl : suggestion.explanation}</span>
+                        {suggestion.alert && <span className="text-[var(--gold)]">!</span>}
+                      </span>
+                      <span className="mt-0.5 block text-[0.6rem] faint">{suggestion.rule} · {Math.round((suggestion.confidence ?? 0.7) * 100)}%</span>
+                    </span>
+                    <ChevronRight size={13} className="mt-1.5 shrink-0 text-[var(--faint)]" />
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[0.6rem] faint">{t('Tap a suggestion to bid it. You can always choose another legal call.', 'Dotknij propozycji, aby ją zalicytować. Zawsze możesz wybrać inną legalną odzywkę.')}</p>
+            </div>
+          )}
+
+          {auctionTurn ? (
+            <div className="mt-2 rounded-2xl bg-[linear-gradient(155deg,#0f5a49,#07362c)] p-2.5 shadow-inner">
+              <div className="bid-grid">
+                {[1, 2, 3, 4, 5, 6, 7].flatMap((level) =>
+                  STRAINS.map((strain) => {
+                    const choice: Call = { type: 'bid', level, strain };
+                    const allowed = legalKeys.has(callKey(choice));
+                    return (
+                      <button
+                        key={`${level}${strain}`}
+                        type="button"
+                        className={cn('bid-btn', (strain === 'H' || strain === 'D') && 'red')}
+                        disabled={!allowed}
+                        onClick={() => void chooseCall(choice)}
+                      >
+                        {level}<span className="suit-sym">{strain === 'NT' ? 'NT' : strain === 'S' ? '♠' : strain === 'H' ? '♥' : strain === 'D' ? '♦' : '♣'}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              <div className="bid-special mt-1.5">
+                <button type="button" className="bid-btn pass-btn" onClick={() => void chooseCall({ type: 'pass' })}>{t('Pass', 'Pas')}</button>
+                <button type="button" className="bid-btn x-btn" disabled={!legalKeys.has('X')} onClick={() => void chooseCall({ type: 'double' })}>X</button>
+                <button type="button" className="bid-btn xx-btn" disabled={!legalKeys.has('XX')} onClick={() => void chooseCall({ type: 'redouble' })}>XX</button>
+                <button type="button" className="bid-btn" onClick={() => void requestHint()} disabled={hintLoading}>
+                  <Lightbulb size={12} /> {t('Hint', 'Hint')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] px-3 py-2 text-[0.72rem] muted">
+              <span className="spinner !h-3.5 !w-3.5" />
+              {spectator
+                ? t('You are watching the auction.', 'Oglądasz licytację.')
+                : t(`Waiting for ${room.seats[activeSeat ?? viewerSeat].name ?? activeSeat ?? 'the table'} to call.`, `Czekamy na odzywkę: ${room.seats[activeSeat ?? viewerSeat].name ?? activeSeat ?? 'stół'}.`)}
+            </div>
+          )}
+        </section>
+      )}
+
+      {board.status === 'play' && play && (
+        <>
+          {dummyVisible && dummyHand.length > 0 && (
+            <section className="panel mt-3 p-2.5 md:p-3">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Eye size={13} className="text-[var(--accent)]" />
+                  <span className="text-[0.72rem] font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
+                  <span className="text-[0.62rem] faint">{room.seats[play.dummy].name}</span>
+                </div>
+                <span className="text-[0.6rem] faint">
+                  {play.currentPlayer === play.dummy
+                    ? play.controllable
+                      ? t('Your turn — play dummy’s card', 'Twoja kolej — zagraj kartę dziadka')
+                      : t('Declarer controls dummy', 'Dziadkiem gra rozgrywający')
+                    : t('Face up for the table', 'Odkryty dla stołu')}
+                </span>
+              </div>
+              <div className="hand fan dummy-hand">
+                {dummyHand.map((card, index) => {
+                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
+                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
+                  return (
+                    <PlayingCard
+                      key={cardKey(card)}
+                      card={card}
+                      index={index}
+                      playable={isLegal && dummyIsActive && !spectator}
+                      dimmed={!isLegal && dummyIsActive}
+                      hinted={hintKeys.has(cardKey(card))}
+                      selected={isSelected}
+                      onClick={() => void attemptPlay(card, true)}
+                      className={!isLegal && !dummyIsActive ? 'opacity-90' : undefined}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className="hand-bar mt-3">
+            <div className="hand-bar-top">
+              <div className="hand-owner">
+                <Avatar name={viewerConfig.name || viewerSeat} seed={viewerSeat} size="sm" bot={viewerConfig.kind === 'bot'} />
+                <span>{spectator ? t('Spectator', 'Widz') : t('Your hand', 'Twoja ręka')} · {myHand.length} {t('cards', 'kart')}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {selected ? (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void attemptPlay(selected.card, selected.asDummy)}>
+                    <Play size={13} /> {t('Play', 'Zagraj')} {cardLabel(selected.card)}
+                  </button>
+                ) : myTurnLabel(auctionTurn, playTurn) ? (
+                  <span className="turn-indicator"><span className="badge-dot online" /> {t('Your turn', 'Twoja kolej')}</span>
+                ) : null}
+              </div>
+            </div>
+
+            {spectator ? (
+              <p className="px-2 py-4 text-center text-[0.75rem] faint">
+                {t('You are watching this deal. Dummy’s hand is visible above; all hands are revealed when it is scored.', 'Oglądasz to rozdanie. Ręka dziadka jest widoczna powyżej; wszystkie ręce odkrywane są po zaliczeniu.')}
+              </p>
+            ) : (
+              <div className="hand fan">
+                {myHand.map((card, index) => {
+                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
+                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
+                  return (
+                    <PlayingCard
+                      key={cardKey(card)}
+                      card={card}
+                      index={index}
+                      playable={isLegal && handIsActive}
+                      dimmed={!isLegal || !handIsActive}
+                      hinted={hintKeys.has(cardKey(card))}
+                      selected={isSelected}
+                      onClick={() => void attemptPlay(card, false)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="action-bar">
+              {!spectator && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void requestHint()} disabled={!canAct || hintLoading}>
+                  {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
+                  {t('Hint', 'Podpowiedź')}
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChatOpen(true)}>
+                <MessageCircle size={13} /> {t('Chat', 'Czat')}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScoreOpen(true)}>
+                <Trophy size={13} /> {t('Scores', 'Wyniki')}
+              </button>
+              {!spectator && play.status === 'playing' && (
+                <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => setClaimOpen(true)} disabled={!playTurn}>
+                  <Hand size={13} /> {t('Claim', 'Roszczenie')}
+                </button>
+              )}
+            </div>
+          </section>
+
+          {hint && hint.cards && hint.cards.length > 0 && (
+            <section className="panel mt-2 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Lightbulb size={14} className="text-[var(--gold)]" />
+                  <span className="text-[0.74rem] font-extrabold">{t('Coach’s cards', 'Karty trenera')}</span>
+                  <span className="chip !py-0 !text-[0.54rem]">{hint.cards[0]?.rule}</span>
+                </div>
+                <button type="button" className="text-[var(--faint)]" onClick={() => setHint(null)} aria-label="Close"><X size={14} /></button>
+              </div>
+              <div className="space-y-1.5">
+                {hint.cards.map((entry, index) => (
+                  <button
+                    key={cardKey(entry.card)}
+                    type="button"
+                    className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2 text-left hover:border-[var(--accent)]"
+                    onClick={() => {
+                      const isDummy = play?.currentPlayer === play?.dummy;
+                      setSelected({ card: entry.card, asDummy: Boolean(isDummy) });
+                    }}
+                  >
+                    <PlayingCard card={entry.card} style={{ '--card-w': '1.9rem' } as CSSProperties} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[0.72rem] font-extrabold">{index === 0 ? `${t('Best', 'Najlepsza')}: ` : ''}{lang === 'pl' ? entry.explanationPl : entry.explanation}</p>
+                      <p className="mt-0.5 text-[0.6rem] faint">{entry.rule} · {Math.round(entry.confidence * 100)}%</p>
+                    </div>
+                    {index === 0 && <span className="chip gold !py-0 !text-[0.52rem]">★</span>}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {board.status === 'scored' && board.result && (
+        <section className="panel mt-3 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="section-label">{t('Board result', 'Wynik rozdania')} · {board.boardNumber}</p>
+              <h2 className="display-md mt-0.5">{contractLabel(board.result.contract)}</h2>
+              <p className="mt-1 text-[0.78rem] muted">
+                {board.result.tricksTaken} {t('tricks', 'lew')} · {board.result.made ? t('contract made', 'kontrakt wygrany') : t('contract defeated', 'kontrakt przegrany')}
+                {board.result.passedOut ? ` · ${t('passed out', 'odpasowane')}` : ''}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className={cn('font-display text-[2.1rem] font-semibold leading-none', board.result.score >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger)]')}>
+                {board.result.score > 0 ? '+' : ''}{board.result.score}
+              </p>
+              <p className="text-[0.6rem] font-extrabold uppercase tracking-wider faint">{t('declarer side', 'strona rozgrywającego')}</p>
+            </div>
+          </div>
+          {board.result.breakdown.length > 0 && (
+            <div className="mt-3 grid gap-x-4 sm:grid-cols-2">
+              {board.result.breakdown.map((line, index) => (
+                <div key={`${line.label}-${index}`} className="flex items-center justify-between border-b border-[var(--line)] py-1 text-[0.7rem] last:border-0">
+                  <span className="muted">{lang === 'pl' ? line.labelPl : line.label}</span>
+                  <span className="font-extrabold">{line.points > 0 ? '+' : ''}{line.points}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {board.allHands && (
+            <div className="mt-3">
+              <p className="section-label">{t('The full deal', 'Całe rozdanie')}</p>
+              <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                {SEATS.map((seat) => (
+                  <div key={seat} className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2">
+                    <div className="mb-1 flex items-center gap-1.5">
+                      <span className="text-[0.62rem] font-black text-[var(--accent)]">{seat}</span>
+                      <span className="truncate text-[0.65rem] font-bold faint">{room.seats[seat].name ?? t('Open', 'Wolne')}</span>
+                      {board.result?.contract?.declarer === seat && <span className="chip !py-0 !text-[0.5rem]">{t('declarer', 'rozgrywający')}</span>}
+                    </div>
+                    <div className="flex flex-wrap gap-0.5">
+                      {sortCards(board.allHands![seat]).map((card) => (
+                        <PlayingCard key={cardKey(card)} card={card} style={{ '--card-w': '1.6rem' } as CSSProperties} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[0.67rem] faint">
+              {game.status === 'finished'
+                ? t('The match is complete.', 'Mecz jest zakończony.')
+                : t('The next board deals automatically, or move on now.', 'Kolejne rozdanie rozdane zostanie automatycznie albo przejdź dalej teraz.')}
+            </p>
+            {game.status !== 'finished' && <button type="button" className="btn btn-primary btn-sm" onClick={nextBoard}>{t('Next board', 'Następne rozdanie')} <ChevronRight size={14} /></button>}
+          </div>
+        </section>
+      )}
+
+      <Drawer open={chatOpen} onClose={() => setChatOpen(false)} title={t('Table chat', 'Czat stołu')} side="right">
+        <ChatPanel room={room} className="h-full min-h-[50dvh]" />
+      </Drawer>
+
+      <Drawer open={scoreOpen} onClose={() => setScoreOpen(false)} title={t('Scoreboard', 'Wyniki')} side="right">
+        <ScoreBoard room={room} />
+      </Drawer>
+
+      <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} title={t('Table menu', 'Menu stołu')} side="right">
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
+            <p className="text-[0.68rem] font-extrabold faint">{t('Invite', 'Zaproś')}</p>
+            <div className="mt-1.5 flex gap-1.5">
+              <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={copyLink}><Link2 size={13} /> {t('Copy link', 'Kopiuj link')}</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={copyCode}><Copy size={13} /> {room.code}</button>
+            </div>
+            {onlineFriends.length > 0 && (
+              <div className="mt-2">
+                <p className="mb-1 text-[0.62rem] faint">{t('Invite an online friend', 'Zaproś znajomego online')}</p>
+                <div className="flex flex-wrap gap-1">
+                  {onlineFriends.slice(0, 5).map((friend) => (
+                    <button key={friend.id} type="button" className="chip hover:border-[var(--accent)]" onClick={() => void inviteFriend(friend.id, room.code)}>
+                      <Avatar name={friend.displayName} seed={friend.id} size="sm" className="!h-5 !w-5 !text-[0.55rem]" />
+                      {friend.displayName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <button type="button" className="btn btn-ghost w-full !justify-start" onClick={() => navigate('/tutorial')}><BookOpen size={15} /> {t('Tutorial', 'Samouczek')}</button>
+            <button type="button" className="btn btn-ghost w-full !justify-start" onClick={() => navigate('/settings')}><Settings size={15} /> {t('Settings', 'Ustawienia')}</button>
+            {!spectator && play?.status === 'playing' && (
+              <>
+                <button type="button" className="btn btn-ghost w-full !justify-start" onClick={() => { setMenuOpen(false); setClaimOpen(true); }} disabled={!playTurn}><Hand size={15} /> {t('Claim tricks', 'Zgłoś roszczenie')}</button>
+                <button type="button" className="btn btn-ghost w-full !justify-start !text-[var(--danger)]" onClick={() => { setMenuOpen(false); setConcedeOpen(true); }}><Flag size={15} /> {t('Concede deal', 'Poddaj rozdanie')}</button>
+              </>
+            )}
+          </div>
+
+          <div className="border-t border-[var(--line)] pt-2">
+            <button
+              type="button"
+              className="btn btn-danger w-full"
+              onClick={() => {
+                leaveRoom();
+                navigate('/rooms');
+              }}
+            >
+              <ArrowLeft size={15} /> {t('Leave the table', 'Opuść stół')}
+            </button>
+            <p className="mt-1.5 text-center text-[0.6rem] faint">{t('Your seat is held if you reconnect during a match.', 'Twoje miejsce zostanie zachowane, jeśli połączysz się ponownie w trakcie meczu.')}</p>
+          </div>
+        </div>
+      </Drawer>
+
+      <Modal
+        open={claimOpen}
+        onClose={() => setClaimOpen(false)}
+        title={t('Claim the remaining tricks', 'Zgłoś pozostałe lewy')}
+        subtitle={t('A claim is accepted immediately. The other side gets the tricks you do not claim.', 'Roszczenie jest przyjmowane od razu. Przeciwnicy dostają lewy, których nie zgłosisz.')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={() => setClaimOpen(false)}>{t('Cancel', 'Anuluj')}</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={async () => {
+                await claim(claimTricks);
+                setClaimOpen(false);
+              }}
+            >
+              <Hand size={15} /> {t('Claim', 'Zgłoś')} {claimTricks}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-[0.82rem] muted">
+            {t(`There are ${remaining} tricks left. How many will your side take?`, `Pozostało ${remaining} lew. Ile weźmie Twoja strona?`)}
+          </p>
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min={0}
+              max={remaining}
+              value={claimTricks}
+              onChange={(event) => setClaimTricks(Number(event.target.value))}
+              className="w-full accent-[var(--accent)]"
+            />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] font-display text-[1.2rem] font-semibold text-[var(--accent)]">{claimTricks}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[remaining, Math.ceil(remaining / 2), Math.max(0, target - declarerTricks)].filter((value, index, array) => value >= 0 && value <= remaining && array.indexOf(value) === index).map((value) => (
+              <button key={value} type="button" className="chip" onClick={() => setClaimTricks(value)}>{value} {t('tricks', 'lew')}</button>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={concedeOpen}
+        onClose={() => setConcedeOpen(false)}
+        title={t('Concede this deal?', 'Poddaj to rozdanie?')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={() => setConcedeOpen(false)}>{t('Keep playing', 'Graj dalej')}</button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={async () => {
+                await concede();
+                setConcedeOpen(false);
+              }}
+            >
+              <Flag size={15} /> {t('Concede', 'Poddaj')}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-[0.84rem] leading-relaxed muted">
+          {t('The remaining tricks go to the other side and the board is scored immediately. There is no undo.', 'Pozostałe lewy przechodzą na przeciwników, a rozdanie jest natychmiast zaliczane. Nie ma cofnięcia.')}
+        </p>
+      </Modal>
+    </div>
+  );
+}
+
+function myTurnLabel(auctionTurn: boolean, playTurn: boolean): boolean {
+  return auctionTurn || playTurn;
+}
+
+function nextSeatBy(seat: Seat, offset: number): Seat {
+  return SEATS[(SEATS.indexOf(seat) + offset + 4) % 4]!;
+}
+
+function callKey(call: Call): string {
+  if (call.type === 'bid') return `${call.level}${call.strain}`;
+  if (call.type === 'pass') return 'P';
+  if (call.type === 'double') return 'X';
+  return 'XX';
+}
+
+function ScoreBoard({ room }: { room: RoomView }) {
+  const { t, lang } = useLang();
+  const game = room.game;
+  if (!game) return null;
+  const board = game.board;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {(['NS', 'EW'] as const).map((side) => (
+          <div key={side} className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
+            <p className="text-[0.62rem] font-black uppercase tracking-wider faint">{side}</p>
+            <p className="font-display text-[1.9rem] font-semibold leading-none">{game.scores[side]}</p>
+            <p className="mt-1 text-[0.6rem] faint">{game.games[side]} {t('games', 'gier')} · {game.legs[side]} {t('partial', 'część')}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center justify-between text-[0.7rem]">
+        <span className="muted">{scoringLabel(game.mode)}</span>
+        <span className="chip">{game.boardsPlayed}/{game.boards.length} {t('boards', 'rozdań')}</span>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-[var(--line)]">
+        {game.boards.map((entry) => {
+          const result = entry.result;
+          const current = board?.index === entry.index;
+          return (
+            <div key={entry.index} className={cn('flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 last:border-0', current && 'bg-[var(--accent-soft)]')}>
+              <span className="w-5 text-center text-[0.68rem] font-black faint">{entry.boardNumber}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.72rem] font-extrabold">{entry.contract ? contractLabel(entry.contract) : entry.status === 'scored' ? t('Passed out', 'Odpasowane') : t('In progress', 'W trakcie')}</p>
+                <p className="text-[0.58rem] faint">{entry.dealer} · {vulnerabilityLabel(entry.vulnerability)}</p>
+              </div>
+              <span className={cn('text-[0.72rem] font-extrabold', result && result.score < 0 ? 'text-[var(--danger)]' : result ? 'text-[var(--accent)]' : 'text-[var(--faint)]')}>
+                {result ? (result.score > 0 ? `+${result.score}` : result.score) : '—'}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {board?.result && (
+        <div>
+          <p className="section-label">{t('Current board breakdown', 'Rozbicie bieżącego rozdania')}</p>
+          <div className="mt-1">
+            {board.result.breakdown.map((line, index) => (
+              <div key={`${line.label}-${index}`} className="score-row">
+                <span className="muted">{lang === 'pl' ? line.labelPl : line.label}</span>
+                <span className="font-extrabold">{line.points > 0 ? '+' : ''}{line.points}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="wj-note">
+        {t(
+          'Chicago carries partscores between the four deals; rubber continues until one side wins two games. The scoreboard is authoritative — it comes from the server engine.',
+          'Chicago przenosi częściówki między czterema rozdaniami; rubber trwa do dwóch wygranych gier. Tablica wyników jest wiążąca — pochodzi z silnika serwera.'
+        )}
+      </div>
+      <p className="text-center text-[0.62rem] faint">{t('Match ID', 'ID meczu')}: {game.matchId.slice(0, 12)}</p>
+    </div>
+  );
+}

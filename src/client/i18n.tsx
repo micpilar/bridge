@@ -1,0 +1,59 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+export type Lang = 'en' | 'pl';
+
+interface I18nValue {
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (en: string, pl: string) => string;
+}
+
+const I18nContext = createContext<I18nValue | null>(null);
+
+const LANG_KEY = 'aurora.lang';
+
+function initialLang(): Lang {
+  const stored = localStorage.getItem(LANG_KEY);
+  if (stored === 'en' || stored === 'pl') return stored;
+  return navigator.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(initialLang);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    localStorage.setItem(LANG_KEY, lang);
+  }, [lang]);
+
+  const value = useMemo<I18nValue>(
+    () => ({
+      lang,
+      setLang: setLangState,
+      t: (en, pl) => (lang === 'pl' ? pl : en)
+    }),
+    [lang]
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useLang(): I18nValue {
+  const value = useContext(I18nContext);
+  if (!value) throw new Error('useLang must be used inside I18nProvider');
+  return value;
+}
+
+export function formatNumber(value: number, lang: Lang): string {
+  return new Intl.NumberFormat(lang === 'pl' ? 'pl-PL' : 'en-GB').format(value);
+}
+
+export function formatDate(iso: string, lang: Lang): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(date);
+}

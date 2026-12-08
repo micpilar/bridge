@@ -1,0 +1,264 @@
+import type {
+  AuctionCall,
+  BoardResult,
+  BotLevel,
+  Call,
+  Card,
+  Contract,
+  MatchState,
+  PlayState,
+  ScoringMode,
+  Seat,
+  Side,
+  Trick,
+  Vulnerability
+} from '../engine/types';
+import type { BidSuggestion } from '../wj/core';
+
+export type RoomVisibility = 'public' | 'private';
+export type RoomStatus = 'lobby' | 'playing' | 'finished';
+export type SeatKind = 'human' | 'bot' | 'empty';
+
+export interface SeatConfig {
+  kind: SeatKind;
+  name?: string;
+  level?: BotLevel;
+  playerKey?: string | null;
+  connected?: boolean;
+  isHost?: boolean;
+}
+
+export interface RoomSettings {
+  name: string;
+  visibility: RoomVisibility;
+  scoringMode: ScoringMode;
+  seats: Record<Seat, SeatConfig>;
+  botLevel: BotLevel;
+}
+
+export interface RoomSummary {
+  code: string;
+  name: string;
+  visibility: RoomVisibility;
+  status: RoomStatus;
+  hostName: string;
+  players: number;
+  humans: number;
+  spectators: number;
+  scoringMode: ScoringMode;
+  createdAt: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  seat: Seat | 'spectator' | 'system';
+  name: string;
+  text: string;
+  emote?: boolean;
+  at: number;
+}
+
+export interface PlayView {
+  contract: Contract;
+  declarer: Seat;
+  dummy: Seat;
+  openingLeader: Seat;
+  currentPlayer: Seat;
+  currentTrick: PlayState['currentTrick'];
+  tricks: Trick[];
+  tricksWon: Record<Side, number>;
+  status: PlayState['status'];
+  claim?: PlayState['claim'];
+  handCounts: Record<Seat, number>;
+  myHand: Card[];
+  dummyHand: Card[];
+  canControlDummy: boolean;
+  controllable: boolean;
+  legal: Card[];
+}
+
+export interface BoardView {
+  index: number;
+  boardNumber: number;
+  dealer: Seat;
+  vulnerability: Vulnerability;
+  status: MatchState['boards'][number]['status'];
+  auction: AuctionCall[];
+  contract: Contract | null;
+  play: PlayView | null;
+  result: BoardResult | null;
+  myHand: Card[];
+  dummyHand: Card[];
+  allHands?: Record<Seat, Card[]>;
+}
+
+export interface BoardSummary {
+  index: number;
+  boardNumber: number;
+  dealer: Seat;
+  vulnerability: Vulnerability;
+  status: MatchState['boards'][number]['status'];
+  contract: Contract | null;
+  result: BoardResult | null;
+}
+
+export interface GameView {
+  matchId: string;
+  mode: ScoringMode;
+  status: MatchState['status'];
+  currentBoardIndex: number;
+  board: BoardView | null;
+  boards: BoardSummary[];
+  scores: Record<Side, number>;
+  legs: Record<Side, number>;
+  games: Record<Side, number>;
+  winner: Side | 'tie' | null;
+  boardsPlayed: number;
+  chicagoVulnerabilities?: Vulnerability[];
+}
+
+export interface RoomView {
+  code: string;
+  name: string;
+  visibility: RoomVisibility;
+  scoringMode: ScoringMode;
+  botLevel: BotLevel;
+  status: RoomStatus;
+  hostKey: string;
+  hostName: string;
+  seats: Record<Seat, SeatConfig>;
+  spectators: number;
+  chat: ChatMessage[];
+  game: GameView | null;
+  yourSeat: Seat | 'spectator' | null;
+  selfKey: string;
+  auctionDeadline: number | null;
+  playDeadline: number | null;
+  createdAt: number;
+}
+
+export interface Profile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarSeed: string;
+  rating: number;
+  gamesRated: number;
+  createdAt?: string;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  username: string;
+  displayName: string;
+  rating: number;
+  gamesRated: number;
+  rank: number;
+}
+
+export interface FriendEntry {
+  id: string;
+  displayName: string;
+  username: string;
+  rating: number;
+  online: boolean;
+  inRoom?: string | null;
+  friendshipId?: string;
+  status?: 'pending' | 'accepted';
+  incoming?: boolean;
+}
+
+export interface Achievement {
+  code: string;
+  name: string;
+  namePl: string;
+  description: string;
+  descriptionPl: string;
+  earnedAt?: string;
+}
+
+export interface GameHistoryEntry {
+  id: string;
+  mode: ScoringMode;
+  scores: Record<Side, number>;
+  winner: Side | 'tie' | null;
+  playedAt: string;
+  opponents: string[];
+  ratingDelta?: number;
+}
+
+export interface CardHintView {
+  card: Card;
+  priority: number;
+  explanation: string;
+  explanationPl: string;
+  rule: string;
+  confidence: number;
+}
+
+export interface HintView {
+  suggestions: BidSuggestion[];
+  cards?: CardHintView[];
+  message?: string;
+}
+
+export interface ServerError {
+  code: string;
+  message: string;
+}
+
+export interface ClientToServerEvents {
+  'lobby:list': (callback: (rooms: RoomSummary[]) => void) => void;
+  'room:create': (
+    payload: {
+      name: string;
+      visibility: RoomVisibility;
+      scoringMode: ScoringMode;
+      botLevel: BotLevel;
+      seats: Record<Seat, SeatKind>;
+      solo?: boolean;
+    },
+    callback: (result: { ok: true; code: string } | { ok: false; error: string }) => void
+  ) => void;
+  'room:join': (
+    payload: { code: string; spectator?: boolean },
+    callback: (result: { ok: true; code: string } | { ok: false; error: string }) => void
+  ) => void;
+  'room:leave': () => void;
+  'room:seat': (payload: { seat: Seat }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'room:configure': (payload: { seat: Seat; kind: SeatKind; level?: BotLevel }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'room:start': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'room:rematch': () => void;
+  'room:next': () => void;
+  'auction:call': (payload: { call: Call }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:card': (payload: { card: Card; asDummy?: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:concede': () => void;
+  'chat:send': (payload: { text: string; emote?: boolean }) => void;
+  'hint:request': (callback: (hint: HintView) => void) => void;
+  'invite:send': (payload: { friendId: string; code: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'presence:ping': () => void;
+}
+
+export interface ServerToClientEvents {
+  'room:view': (view: RoomView) => void;
+  'room:left': () => void;
+  'room:list': (rooms: RoomSummary[]) => void;
+  'room:error': (error: ServerError) => void;
+  'chat:message': (message: ChatMessage) => void;
+  'invite:received': (payload: { fromName: string; code: string; roomName: string }) => void;
+  'presence:update': (payload: { friends: FriendEntry[] }) => void;
+  'profile:update': (profile: Profile) => void;
+  'achievement:earned': (achievement: Achievement) => void;
+  'server:notice': (payload: { text: string; textPl: string }) => void;
+}
+
+export interface SocketData {
+  playerKey: string;
+  displayName: string;
+  accountId?: string;
+  profile?: Profile;
+  roomCode?: string;
+  seat?: Seat;
+  spectator?: boolean;
+}

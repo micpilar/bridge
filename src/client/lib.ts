@@ -1,0 +1,141 @@
+import type { Call, Card, Contract, Seat, Strain, Suit, Vulnerability } from '../engine/types';
+import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
+
+export const SUIT_ORDER: Suit[] = ['S', 'H', 'D', 'C'];
+
+export const STRAIN_LABEL: Record<Strain, string> = {
+  C: '♣',
+  D: '♦',
+  H: '♥',
+  S: '♠',
+  NT: 'NT'
+};
+
+export const SEAT_LABEL: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+export const SEAT_SHORT: Record<Seat, string> = { N: 'N', E: 'E', S: 'S', W: 'W' };
+
+export function cn(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(' ');
+}
+
+export function isRed(suit: Suit): boolean {
+  return suit === 'H' || suit === 'D';
+}
+
+export function cardKey(card: Card): string {
+  return `${card.suit}${card.rank}`;
+}
+
+export function cardLabel(card: Card, short = false): string {
+  const rank = short && card.rank === 10 ? 'T' : RANK_NAMES[card.rank] ?? String(card.rank);
+  return `${rank}${SUIT_SYMBOLS[card.suit]}`;
+}
+
+export function sortCards(cards: Card[]): Card[] {
+  return [...cards].sort((a, b) => {
+    const suitDiff = SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit);
+    if (suitDiff !== 0) return suitDiff;
+    return b.rank - a.rank;
+  });
+}
+
+export function callLabel(call: Call): string {
+  if (call.type === 'bid') return `${call.level}${STRAIN_LABEL[call.strain]}`;
+  if (call.type === 'double') return 'X';
+  if (call.type === 'redouble') return 'XX';
+  return 'Pass';
+}
+
+export { formatDate, formatNumber } from './i18n';
+
+export function strainLabel(strain: Strain): string {
+  return STRAIN_LABEL[strain];
+}
+
+export function contractLabel(contract: Contract | null, withDeclarer = true): string {
+  if (!contract) return 'Passed out';
+  const doubled = contract.doubled === 2 ? 'XX' : contract.doubled === 1 ? 'X' : '';
+  return `${contract.level}${STRAIN_LABEL[contract.strain]}${doubled}${withDeclarer ? ` by ${contract.declarer}` : ''}`;
+}
+
+export function vulnerabilityLabel(v: Vulnerability): string {
+  if (v === 'none') return 'None';
+  if (v === 'both') return 'Both';
+  return v;
+}
+
+export function isVulnerableFor(v: Vulnerability, seat: Seat): boolean {
+  const side = seat === 'N' || seat === 'S' ? 'NS' : 'EW';
+  return v === 'both' || v === side;
+}
+
+export function seatPosition(viewer: Seat, seat: Seat): 'bottom' | 'left' | 'top' | 'right' {
+  const offset = (SEATS.indexOf(seat) - SEATS.indexOf(viewer) + 4) % 4;
+  return (['bottom', 'left', 'top', 'right'] as const)[offset]!;
+}
+
+export function relativeSeat(viewer: Seat, offset: number): Seat {
+  return SEATS[(SEATS.indexOf(viewer) + offset + 4) % 4]!;
+}
+
+export function partnerOfSeat(seat: Seat): Seat {
+  return relativeSeat(seat, 2);
+}
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  if (parts.length === 0) return '?';
+  return parts.map((part) => part[0]?.toUpperCase() ?? '').join('') || '?';
+}
+
+const AVATAR_GRADIENTS = [
+  ['#8ff0d7', '#4f9c88'],
+  ['#f0d49a', '#b98b46'],
+  ['#c3b6ff', '#7c6ad6'],
+  ['#ffc1a8', '#c97458'],
+  ['#a9d8ff', '#5b91c4'],
+  ['#ffd3e2', '#c67897']
+];
+
+export function avatarGradient(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  const pair = AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length]!;
+  return `linear-gradient(150deg, ${pair[0]}, ${pair[1]})`;
+}
+
+export function boardStatusLabel(status: string): string {
+  if (status === 'auction') return 'Bidding';
+  if (status === 'play') return 'Play';
+  return 'Scored';
+}
+
+export function scoringLabel(mode: string): string {
+  if (mode === 'chicago') return 'Chicago';
+  if (mode === 'rubber') return 'Rubber';
+  return 'Single deal';
+}
+
+export function botLevelLabel(level: string): string {
+  if (level === 'friendly') return 'Friendly';
+  if (level === 'expert') return 'Expert';
+  return 'Club';
+}
+
+export function sideLabel(side: 'NS' | 'EW'): string {
+  return side === 'NS' ? 'North–South' : 'East–West';
+}
+
+export function makeShareLink(code: string): string {
+  return `${window.location.origin}/room/${code}`;
+}
+
+export function downloadText(filename: string, text: string): void {
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}

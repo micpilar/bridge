@@ -1,0 +1,177 @@
+import type { BidContext, BidSuggestion } from './core';
+import { analyze, chooseFrom, legalSuggestions, make, pass } from './core';
+import { openingSuggestions } from './opening';
+import { responseToOpening } from './responses';
+import { openerRebid } from './rebids';
+import { responderRebid } from './responder';
+import { slamResponseSuggestions } from './slam';
+import {
+  advancePartnerTakeoutDouble,
+  competitiveOpenerRebid,
+  competitiveOvercall,
+  competitiveResponseCandidates,
+  isOpponentOvercall,
+  opponentSuit,
+  partnerTakeoutDouble,
+  penaltyDoubleSuggestion,
+  stopperInquiryResponses
+} from './competitive';
+import { callKey, isBid } from '../engine/auction';
+import { auctionComplete } from '../engine/auction';
+import { stopper } from './core';
+import type { Call, Suit } from '../engine/types';
+
+const STRAIN_ORDER = ['C', 'D', 'H', 'S', 'NT'] as const;
+
+function mergeCandidates(primary: BidSuggestion[], secondary: BidSuggestion[]): BidSuggestion[] {
+  return [...primary, ...secondary];
+}
+
+function dropNoTrumpWithoutStopper(
+  suggestions: BidSuggestion[],
+  ctx: BidContext,
+  their: Suit | null
+): BidSuggestion[] {
+  if (!their) return suggestions;
+  return suggestions.filter((suggestion) => {
+    if (suggestion.call.type !== 'bid' || suggestion.call.strain !== 'NT') return true;
+    if (stopper(ctx.hand, their)) return true;
+    return false;
+  });
+}
+
+/**
+ * Return the WJ Mini suggestions for the current bid, best first.
+ *
+ * The auction is analysed from our partnership's point of view. Exact
+ * sequence matchers cover the PDF; a natural fallback covers anything the
+ * PDF leaves undefined (our own overcalls, later competitive rounds, and
+ * unusual deviations by human opponents).
+ */
+export function suggestBids(ctx: BidContext): BidSuggestion[] {
+  const analysis = analyze(ctx);
+  if (auctionComplete(ctx.auction)) {
+    return [make(pass(), 1, 'auction-complete', 'Pass — the auction is complete.', 'Pas — licytacja zakończona.', false, 1)];
+  }
+
+  const their = opponentSuit(analysis);
+  let candidates: BidSuggestion[] = [];
+
+  if (analysis.calls.length === 0) {
+    candidates = openingSuggestions(ctx, analysis);
+  } else if (analysis.ourCalls.length === 0) {
+    // Partner's takeout double asks us to choose a suit.
+    if (partnerTakeoutDouble(analysis)) {
+      candidates = advancePartnerTakeoutDouble(ctx, analysis) ?? competitiveOvercall(ctx, analysis);
+    } else if (analysis.oppCalls.length > 0) {
+      candidates = competitiveOvercall(ctx, analysis);
+    } else {
+      candidates = openingSuggestions(ctx, analysis);
+    }
+  } else if (analysis.currentRole === 'opener') {
+    const lastOur = analysis.ourBids[analysis.ourBids.length - 1];
+    const partnerBid = lastOur && lastOur.seat === analysis.partner ? lastOur : null;
+    if (partnerBid) {
+      const slam = slamResponseSuggestions(ctx, analysis);
+      const stopperAnswer = stopperInquiryResponses(ctx, analysis);
+      if (slam) candidates = slam;
+      else if (stopperAnswer) candidates = stopperAnswer;
+      else candidates = openerRebid(ctx, analysis);
+    } else if (analysis.lastOppCall && isBid(analysis.lastOppCall.call)) {
+      candidates = competitiveOpenerRebid(ctx, analysis);
+    } else {
+      candidates = openerRebid(ctx, analysis);
+    }
+  } else {
+    const weBid = analysis.ourBids.some((item) => item.seat === analysis.seat);
+    if (!weBid) {
+      const overlay = competitiveResponseCandidates(ctx, analysis);
+      const base = responseToOpening(ctx, analysis);
+      let merged = mergeCandidates(overlay, base);
+      // WJ XVI: after 1NT is doubled, transfers and Stayman are off.
+      if (overlay.some((s) => s.rule.startsWith('1NT-X-'))) {
+        merged = overlay;
+      }
+      candidates = merged;
+    } else {
+      const slam = slamResponseSuggestions(ctx, analysis);
+      if (slam) {
+        candidates = slam;
+      } else if (partnerTakeoutDouble(analysis)) {
+        const takeout = advancePartnerTakeoutDouble(ctx, analysis);
+        candidates = takeout ?? responderRebid(ctx, analysis);
+      } else {
+        candidates = responderRebid(ctx, analysis);
+      }
+    }
+  }
+
+  if (isOpponentOvercall(analysis) && their) {
+    candidates = dropNoTrumpWithoutStopper(candidates, ctx, their);
+  }
+
+  const penalty = penaltyDoubleSuggestion(ctx, analysis);
+  if (penalty) candidates = [...candidates, penalty];
+
+  // If partner has just made the final call and no descriptive option exists,
+  // make sure pass is available.
+  candidates.push(make(pass(), 60, 'pass-default', 'Pass — no better descriptive call.', 'Pas — brak lepszej opisowej odzywki.', false, 0.5));
+
+  const legal = legalSuggestions(ctx, candidates);
+  return legal.length
+    ? legal
+    : [make(pass(), 1, 'pass-forced', 'Pass — the only legal call.', 'Pas — jedyna legalna odzywka.', false, 1)];
+}
+
+/** Pick a call for a bot or for auto-play. */
+export function chooseBid(ctx: BidContext): BidSuggestion {
+  const suggestions = suggestBids(ctx);
+  const rng = ctx.rng ?? Math.random;
+  return chooseFrom(suggestions, rng, ctx.difficulty ?? 'club');
+}
+
+export function explainSuggestion(suggestion: BidSuggestion, language: 'en' | 'pl' = 'en'): string {
+  return language === 'pl' ? suggestion.explanationPl : suggestion.explanation;
+}
+
+/** Validate a human call and return the matching suggestion, if known. */
+export function findSuggestion(ctx: BidContext, call: Call): BidSuggestion | null {
+  const suggestions = suggestBids(ctx);
+  const key = callKey(call);
+  return suggestions.find((suggestion) => callKey(suggestion.call) === key) ?? null;
+}
+
+export function bidHints(ctx: BidContext, count = 3): BidSuggestion[] {
+  const suggestions = suggestBids(ctx);
+  return suggestions.slice(0, count);
+}
+
+export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explanation: string; explanationPl: string } {
+  const suggestion = findSuggestion(ctx, call);
+  if (suggestion) {
+    return {
+      alert: suggestion.alert,
+      explanation: suggestion.explanation,
+      explanationPl: suggestion.explanationPl
+    };
+  }
+  if (call.type === 'bid') {
+    return {
+      alert: false,
+      explanation: `${call.level}${call.strain} — natural call; no specific WJ Mini meaning in this sequence.`,
+      explanationPl: `${call.level}${call.strain} — odzywka naturalna; brak szczególnego znaczenia WJ Mini w tej sekwencji.`
+    };
+  }
+  if (call.type === 'double') {
+    return { alert: true, explanation: 'Double — takeout or penalty, according to context.', explanationPl: 'Kontra — wywoławcza lub karna, zależnie od kontekstu.' };
+  }
+  if (call.type === 'redouble') {
+    return { alert: true, explanation: 'Redouble — strength and penalty interest.', explanationPl: 'Rekontra — siła i zainteresowanie karną.' };
+  }
+  return { alert: false, explanation: 'Pass.', explanationPl: 'Pas.' };
+}
+
+/** The four-strain order used by the bidding box. */
+export const BID_STRAINS = STRAIN_ORDER;
+
+void isBid;

@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'react';
+import { Crown, Loader2, Medal, Trophy, UserPlus } from 'lucide-react';
+import type { LeaderboardEntry, Profile } from '../../shared/protocol';
+import { useApp } from '../store';
+import { useLang } from '../i18n';
+import { Avatar } from '../components/Avatar';
+import { cn, formatNumber } from '../lib';
+import { Link } from 'react-router-dom';
+
+export function LeaderboardPage() {
+  const config = useApp((state) => state.config);
+  const profile = useApp((state) => state.profile);
+  const token = useApp((state) => state.token);
+  const { t, lang } = useLang();
+  const [scope, setScope] = useState<'global' | 'friends'>('global');
+  const [period, setPeriod] = useState<'all' | '30d'>('all');
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const setAuthDialog = useApp((state) => state.setAuthDialog);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    const url = `/api/leaderboard?scope=${scope}&period=${period}`;
+    fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+      .then(async (response) => {
+        const data = (await response.json()) as { entries?: LeaderboardEntry[]; error?: string };
+        if (!response.ok) throw new Error(data.error ?? 'Could not load the leaderboard.');
+        if (!cancelled) setEntries(data.entries ?? []);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, period, token]);
+
+  if (!config?.accountsEnabled) {
+    return (
+      <div className="pt-6 md:pt-10">
+        <div className="panel mx-auto max-w-2xl p-8 text-center">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]"><Trophy size={22} /></span>
+          <h1 className="display-md mt-4">{t('Leaderboards travel with accounts.', 'Rankingi podróżują z kontami.')}</h1>
+          <p className="mx-auto mt-2 max-w-md text-[0.85rem] leading-relaxed muted">
+            {t(
+              'This server does not have Supabase keys configured, so Elo ratings are disabled. Guest play, all tables, and the full game still work.',
+              'Ten serwer nie ma skonfigurowanych kluczy Supabase, więc ranking Elo jest wyłączony. Gra gościa, wszystkie stoły i cała gra nadal działają.'
+            )}
+          </p>
+          <Link to="/" className="btn btn-primary mt-4">{t('Back to the tables', 'Wróć do stołów')}</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pt-6 md:pt-10">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="section-label">{t('Elo ratings', 'Rankingi Elo')}</p>
+          <h1 className="display-lg mt-1">{t('The long table.', 'Długi stół.')}</h1>
+          <p className="mt-2 max-w-xl text-[0.86rem] muted">
+            {t(
+              'Only four signed-in humans in a Chicago or rubber match affect Elo. Bots never inflate a rating, and casual games stay casual.',
+              'Tylko czterech zalogowanych graczy w meczu Chicago lub rubber wpływa na Elo. Boty nigdy nie zawyżają rankingu, a gry towarzyskie pozostają towarzyskie.'
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <div className="segmented">
+            <button type="button" className={cn(scope === 'global' && 'active')} onClick={() => setScope('global')}>{t('Global', 'Globalny')}</button>
+            <button type="button" className={cn(scope === 'friends' && 'active')} onClick={() => setScope('friends')}>{t('Friends', 'Znajomi')}</button>
+          </div>
+          <div className="segmented">
+            <button type="button" className={cn(period === 'all' && 'active')} onClick={() => setPeriod('all')}>{t('All time', 'Cały czas')}</button>
+            <button type="button" className={cn(period === '30d' && 'active')} onClick={() => setPeriod('30d')}>{t('30 days', '30 dni')}</button>
+          </div>
+        </div>
+      </div>
+
+      {scope === 'friends' && !profile && (
+        <div className="panel mt-4 flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
+          <p className="text-[0.82rem] muted">{t('Sign in to compare ratings with your friends.', 'Zaloguj się, aby porównać rankingi ze znajomymi.')}</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAuthDialog('signin')}>{t('Sign in', 'Zaloguj się')}</button>
+        </div>
+      )}
+
+      <div className="panel mt-5 overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-3">
+          <Trophy size={16} className="text-[var(--gold)]" />
+          <span className="text-[0.78rem] font-extrabold">{scope === 'global' ? t('Top players', 'Najlepsi gracze') : t('Among friends', 'Wśród znajomych')}</span>
+          <span className="ml-auto text-[0.66rem] faint">{period === 'all' ? t('All time', 'Cały czas') : t('Last 30 days', 'Ostatnie 30 dni')}</span>
+        </div>
+        {loading ? (
+          <div className="empty-state"><Loader2 className="animate-spin" size={22} /><p>{t('Loading the table…', 'Ładowanie stołu…')}</p></div>
+        ) : error ? (
+          <div className="empty-state"><p>{error}</p></div>
+        ) : entries.length === 0 ? (
+          <div className="empty-state">
+            <UserPlus size={26} />
+            <p className="font-extrabold text-[var(--ink)]">{t('No rated matches yet.', 'Nie ma jeszcze meczów rankingowych.')}</p>
+            <p className="max-w-sm text-[0.76rem]">{t('Gather four signed-in friends and play a Chicago match to put the first name on the board.', 'Zbierz czterech zalogowanych znajomych i rozegraj mecz Chicago, aby wpisać pierwsze nazwisko na tablicę.')}</p>
+          </div>
+        ) : (
+          <div>
+            {entries.map((entry) => {
+              const isMe = entry.id === profile?.id;
+              return (
+                <div key={entry.id} className={cn('flex items-center gap-3 border-b border-[var(--line)] px-4 py-3 last:border-0', isMe && 'bg-[var(--accent-soft)]')}>
+                  <div className="w-7 text-center font-display text-[1.05rem] font-semibold">
+                    {entry.rank === 1 ? <Crown size={18} className="mx-auto text-[var(--gold)]" /> : entry.rank <= 3 ? <Medal size={17} className="mx-auto text-[var(--faint)]" /> : entry.rank}
+                  </div>
+                  <Avatar name={entry.displayName} seed={entry.id} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.82rem] font-extrabold">{entry.displayName}{isMe ? ` · ${t('you', 'Ty')}` : ''}</p>
+                    <p className="text-[0.65rem] faint">@{entry.username} · {entry.gamesRated} {t('rated', 'rankingowych')}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-display text-[1.15rem] font-semibold leading-none">{formatNumber(entry.rating, lang)}</p>
+                    <p className="mt-0.5 text-[0.6rem] font-extrabold uppercase tracking-wider faint">Elo</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {!profile && entries.length > 0 && (
+        <p className="mt-4 text-center text-[0.76rem] muted">
+          {t('Want your name here?', 'Chcesz tu swoje nazwisko?')}{' '}
+          <button type="button" className="font-extrabold text-[var(--accent)]" onClick={() => setAuthDialog('signup')}>{t('Create an optional account', 'Załóż opcjonalne konto')}</button>
+        </p>
+      )}
+    </div>
+  );
+}

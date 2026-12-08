@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+.git
+.gitignore
+.env
+.env.*
+wj_mini.pdf
+supabase.txt
+reference
+coverage
+*.log
+.DS_Store
+.vscode
+.idea

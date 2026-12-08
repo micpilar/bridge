@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+.env
+.env.*
+!.env.example
+wj_mini.pdf
+supabase.txt
+reference/
+.DS_Store
+*.log
+coverage
+playwright-report
+test-results
+.vscode
+.idea
