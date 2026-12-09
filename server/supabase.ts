@@ -3,6 +3,12 @@ import { config, supabaseConfigured } from './config';
 import type { Achievement, FriendEntry, GameHistoryEntry, LeaderboardEntry, Profile } from '../src/shared/protocol';
 import type { ScoringMode, Side } from '../src/engine/types';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
+import {
+  isSyntheticEmail,
+  normalizeUsername,
+  syntheticEmailForUsername,
+  usernameProblem
+} from '../src/shared/account';
 
 let admin: SupabaseClient | null = null;
 let auth: SupabaseClient | null = null;
@@ -96,6 +102,91 @@ export async function ensureProfile(userId: string, email?: string, displayName?
     else break;
   }
   return null;
+}
+
+async function createProfileWithUsername(userId: string, username: string): Promise<Profile | null> {
+  if (!admin) return null;
+  const { data, error } = await admin
+    .from('profiles')
+    .insert({
+      id: userId,
+      username,
+      display_name: username,
+      avatar_seed: Math.random().toString(36).slice(2, 10),
+      rating: 1000,
+      games_rated: 0
+    })
+    .select('*')
+    .single();
+  if (error || !data) return null;
+  return rowToProfile(data as ProfileRow);
+}
+
+export interface AccountRegistration {
+  error?: string;
+  status?: number;
+  username?: string;
+  email?: string;
+  profile?: Profile;
+}
+
+/**
+ * Creates a confirmed username account. Supabase still stores an email-shaped
+ * identifier internally, but it is synthetic and never used for delivery.
+ */
+export async function registerUsernameAccount(input: string, password: string): Promise<AccountRegistration> {
+  if (!admin) return { error: 'Accounts are not configured on this server.', status: 503 };
+  const username = normalizeUsername(input);
+  const problem = usernameProblem(username);
+  if (problem) return { error: problem, status: 400 };
+  if (typeof password !== 'string' || password.length < 6) {
+    return { error: 'Use a password with at least 6 characters.', status: 400 };
+  }
+  if (password.length > 72) {
+    return { error: 'Use a password with at most 72 characters.', status: 400 };
+  }
+  if (!(await usernameAvailable(username, ''))) {
+    return { error: 'That username is already taken.', status: 409 };
+  }
+
+  const email = syntheticEmailForUsername(username);
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { display_name: username, username }
+  });
+  if (error || !data.user) {
+    if (error && /already|exist|registered/i.test(error.message)) {
+      return { error: 'That username is already taken.', status: 409 };
+    }
+    return { error: error?.message ?? 'Could not create the account.', status: 400 };
+  }
+
+  const profile = await createProfileWithUsername(data.user.id, username);
+  if (!profile) {
+    await admin.auth.admin.deleteUser(data.user.id).catch(() => {});
+    return { error: 'That username is already taken. Try another one.', status: 409 };
+  }
+  return { username, email, profile };
+}
+
+/**
+ * Keeps the hidden login identifier in step when a username account changes
+ * its handle. Email accounts keep their original email and are left alone.
+ */
+export async function syncLoginUsername(userId: string, username: string): Promise<string | null> {
+  if (!admin) return 'Accounts are not configured on this server.';
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data.user) return 'Could not load the account.';
+  if (!isSyntheticEmail(data.user.email)) return null;
+  const nextEmail = syntheticEmailForUsername(username);
+  if (data.user.email === nextEmail) return null;
+  const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
+    email: nextEmail,
+    email_confirm: true
+  });
+  return updateError ? 'Could not update the login name.' : null;
 }
 
 export async function getProfile(userId: string): Promise<Profile | null> {

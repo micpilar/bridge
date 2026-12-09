@@ -16,7 +16,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
-- **Optional accounts** — Supabase email/password auth, Elo leaderboards, match history, achievements, friends, and invitations. Guest play works without any keys.
+- **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, friends, and invitations. Guest play works without any keys.
 - **Polish / English** interface and warm parchment / midnight themes.
 - **Installable PWA** with large touch targets and a seat-rotated table built for one thumb.
 
@@ -84,11 +84,13 @@ Without the three Supabase values, accounts and social features are disabled; ev
 
 1. Create a Supabase project.
 2. Run `supabase/schema.sql` in the SQL editor. It creates profiles, friendships, games, and achievements, enables RLS, and grants the server role access.
-3. Enable **Email** auth. In **Auth → URL Configuration**, set **Site URL** to the deployed origin (for example `https://micpilar-bridge.onrender.com`) and add the same origin plus `/**` to **Redirect URLs**. Add `http://localhost:5173/**` and `http://localhost:7860/**` for local development. Confirmation links otherwise fall back to `http://localhost:3000`.
+3. Enable **Email** auth. New accounts use a username and password, so no confirmation email or SMTP setup is required. The server creates a confirmed Supabase user behind a synthetic internal address and stores the username in the profile. Existing email/password accounts can still sign in with their email.
 4. Put the project URL, publishable key, and secret key into `.env` (or the hosting provider's secrets).
 5. Restart the server. `/api/health` reports `"accounts": true`.
 
-The client signs up and signs in directly with Supabase Auth. All profile, friend, rating, and history writes go through the Fastify server with the service-role key.
+If you later add email recovery, configure **Auth → URL Configuration** with the deployed origin and add custom SMTP. The current app has no email-recovery flow.
+
+The client signs in directly with Supabase Auth. Account creation and all profile, friend, rating, and history writes go through the Fastify server with the service-role key.
 
 ## Deploying to Render
 

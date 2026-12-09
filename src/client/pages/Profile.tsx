@@ -212,7 +212,7 @@ export function ProfilePage() {
                 <label className="field">
                   <span className="field-label">{t('Username', 'Nazwa użytkownika')}</span>
                   <input className="input" value={username} maxLength={20} onChange={(event) => setUsername(event.target.value)} />
-                  <span className="text-[0.63rem] faint">{t('Friends find you by this handle.', 'Znajomi znajdują Cię po tej nazwie.')}</span>
+                  <span className="text-[0.63rem] faint">{t('Friends find you by this handle. For username accounts it is also your login.', 'Znajomi znajdują Cię po tej nazwie. W kontach z nazwą użytkownika to także nazwa logowania.')}</span>
                 </label>
               )}
               <button type="button" className="btn btn-primary btn-sm w-full" onClick={() => (profile ? void saveAccount() : saveGuestName())} disabled={busy}>

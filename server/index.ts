@@ -12,14 +12,17 @@ import {
   gameHistory,
   getProfile,
   leaderboard,
+  registerUsernameAccount,
   respondFriendRequest,
   sendFriendRequest,
   supabaseConfigured as accountsEnabled,
+  syncLoginUsername,
   updateProfile,
   usernameAvailable,
   verifySupabaseToken,
   earnedAchievements
 } from './supabase';
+import { normalizeUsername, usernameProblem } from '../src/shared/account';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -52,6 +55,27 @@ async function authFromRequest(request: { headers: Record<string, unknown> }): P
   return { accountId: user.id, profile, displayName: profile.displayName };
 }
 
+const registrationWindow = new Map<string, { count: number; resetAt: number }>();
+const REGISTRATION_LIMIT = 5;
+const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;
+
+function registrationAllowed(ip: string): boolean {
+  const now = Date.now();
+  if (registrationWindow.size > 500) {
+    for (const [key, entry] of registrationWindow) {
+      if (entry.resetAt <= now) registrationWindow.delete(key);
+    }
+  }
+  const entry = registrationWindow.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    registrationWindow.set(ip, { count: 1, resetAt: now + REGISTRATION_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= REGISTRATION_LIMIT) return false;
+  entry.count += 1;
+  return true;
+}
+
 app.get('/api/health', async () => ({ ok: true, accounts: accountsEnabled, up: process.uptime() }));
 
 app.get('/api/config', async () => ({
@@ -60,6 +84,20 @@ app.get('/api/config', async () => ({
   accountsEnabled,
   version: '0.1.0'
 }));
+
+app.post('/api/register', async (request, reply) => {
+  if (!accountsEnabled) return reply.code(503).send({ error: 'Accounts are not configured on this server.' });
+  if (!registrationAllowed(request.ip || 'unknown')) {
+    return reply.code(429).send({ error: 'Too many new accounts from this connection. Try again later.' });
+  }
+  const body = (request.body ?? {}) as { username?: unknown; password?: unknown };
+  if (typeof body.username !== 'string' || typeof body.password !== 'string') {
+    return reply.code(400).send({ error: 'Choose a username and password.' });
+  }
+  const result = await registerUsernameAccount(body.username, body.password);
+  if (result.error) return reply.code(result.status ?? 400).send({ error: result.error });
+  return { ok: true, username: result.username };
+});
 
 app.get('/api/me', async (request, reply) => {
   const auth = await authFromRequest(request);
@@ -71,12 +109,27 @@ app.patch('/api/me', async (request, reply) => {
   const auth = await authFromRequest(request);
   if (!auth) return reply.code(401).send({ error: 'Not signed in.' });
   const body = (request.body ?? {}) as { displayName?: string; username?: string; avatarSeed?: string };
-  if (body.username) {
-    const available = await usernameAvailable(body.username, auth.accountId!);
-    if (!available) return reply.code(409).send({ error: 'That username is already taken.' });
+  const currentUsername = auth.profile?.username;
+  const nextUsername = body.username ? normalizeUsername(body.username) : null;
+  if (nextUsername && nextUsername !== currentUsername) {
+    const problem = usernameProblem(nextUsername);
+    if (problem) return reply.code(400).send({ error: problem });
   }
-  const profile = await updateProfile(auth.accountId!, body);
-  if (!profile) return reply.code(400).send({ error: 'Could not update the profile.' });
+  if (nextUsername) {
+    const available = await usernameAvailable(nextUsername, auth.accountId!);
+    if (!available) return reply.code(409).send({ error: 'That username is already taken.' });
+    if (nextUsername !== currentUsername) {
+      const syncError = await syncLoginUsername(auth.accountId!, nextUsername);
+      if (syncError) return reply.code(400).send({ error: syncError });
+    }
+  }
+  const profile = await updateProfile(auth.accountId!, { ...body, username: nextUsername ?? undefined });
+  if (!profile) {
+    if (nextUsername && currentUsername && nextUsername !== currentUsername) {
+      await syncLoginUsername(auth.accountId!, currentUsername);
+    }
+    return reply.code(400).send({ error: 'Could not update the profile.' });
+  }
   return { profile };
 });
 

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Mail, Lock, User, Loader2 } from 'lucide-react';
+import { AtSign, Lock, Loader2 } from 'lucide-react';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Modal } from './Overlay';
-import { resendConfirmation, signIn, signUp } from '../auth';
+import { registerAccount, signIn } from '../auth';
+import { USERNAME_MAX, USERNAME_PATTERN, normalizeUsername } from '../../shared/account';
 
 export function AuthDialog() {
   const mode = useApp((state) => state.authDialog);
@@ -11,21 +12,13 @@ export function AuthDialog() {
   const config = useApp((state) => state.config);
   const notify = useApp((state) => state.notify);
   const { t } = useLang();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [resent, setResent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [checkMail, setCheckMail] = useState(false);
 
   useEffect(() => {
-    if (mode) {
-      setError(null);
-      setCheckMail(false);
-      setResent(false);
-    }
+    if (mode) setError(null);
   }, [mode]);
 
   if (!mode) return null;
@@ -36,21 +29,34 @@ export function AuthDialog() {
     event.preventDefault();
     setBusy(true);
     setError(null);
+    const value = identifier.trim();
     if (signup) {
-      const result = await signUp(email.trim(), password, name.trim() || email.split('@')[0] || 'Bridge Player');
+      const username = normalizeUsername(value);
+      if (username.length < 3) {
+        setBusy(false);
+        setError(t('Use at least 3 characters for your username.', 'Użyj co najmniej 3 znaków w nazwie użytkownika.'));
+        return;
+      }
+      if (!USERNAME_PATTERN.test(username)) {
+        setBusy(false);
+        setError(t('Use lowercase letters, numbers, or underscores only.', 'Używaj tylko małych liter, cyfr i podkreślników.'));
+        return;
+      }
+      const result = await registerAccount(username, password);
       setBusy(false);
       if (result.error) {
         setError(result.error);
         return;
       }
-      if (result.needsConfirmation) {
-        setCheckMail(true);
-        return;
-      }
-      notify(t('Welcome to Bridge.', 'Witaj w Bridge.'), 'success');
+      notify(t('Account created. Welcome to Bridge.', 'Konto utworzone. Witaj w Bridge.'), 'success');
       setAuthDialog(null);
     } else {
-      const result = await signIn(email.trim(), password);
+      if (!value) {
+        setBusy(false);
+        setError(t('Enter your username or email.', 'Podaj nazwę użytkownika lub e-mail.'));
+        return;
+      }
+      const result = await signIn(value, password);
       setBusy(false);
       if (result.error) {
         setError(result.error);
@@ -65,99 +71,88 @@ export function AuthDialog() {
     <Modal
       open
       onClose={() => setAuthDialog(null)}
-      title={checkMail ? t('Check your inbox', 'Sprawdź skrzynkę') : signup ? t('Create an account', 'Załóż konto') : t('Welcome back', 'Witaj ponownie')}
+      title={signup ? t('Create an account', 'Załóż konto') : t('Welcome back', 'Witaj ponownie')}
       subtitle={
         accounts
-          ? t('Accounts are optional. Playing as a guest always works.', 'Konta są opcjonalne. Gra jako gość zawsze działa.')
-          : t('Accounts are not configured on this server. You can still play as a guest.', 'Konta nie są skonfigurowane na tym serwerze. Nadal możesz grać jako gość.')
+          ? t(
+              'Accounts are optional. Your username is your login; no email is needed.',
+              'Konta są opcjonalne. Nazwa użytkownika służy do logowania; e-mail nie jest potrzebny.'
+            )
+          : t(
+              'Accounts are not configured on this server. You can still play as a guest.',
+              'Konta nie są skonfigurowane na tym serwerze. Nadal możesz grać jako gość.'
+            )
       }
     >
-      {checkMail ? (
-        <div className="space-y-4">
-          <p className="text-sm muted leading-relaxed">
+      <form onSubmit={submit} className="space-y-4">
+        {!accounts && (
+          <div className="wj-note">
             {t(
-              `We sent a confirmation link to ${email}. Open it, then return here to sign in.`,
-              `Wysłaliśmy link potwierdzający na ${email}. Otwórz go, a następnie wróć tutaj i zaloguj się.`
+              'The server has no Supabase keys. Guest play, solo, and multiplayer all work; ratings and friends are disabled.',
+              'Serwer nie ma kluczy Supabase. Gra gościa, solo i multiplayer działają; ranking i znajomi są wyłączone.'
             )}
-          </p>
-          {resent && (
-            <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--accent)]">
-              {t('A fresh link is on its way.', 'Nowy link jest w drodze.')}
-            </p>
+          </div>
+        )}
+        <label className="field">
+          <span className="field-label">{signup ? t('Username', 'Nazwa użytkownika') : t('Username or email', 'Nazwa użytkownika lub e-mail')}</span>
+          <div className="relative">
+            <AtSign size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+            <input
+              className="input has-icon"
+              required
+              value={identifier}
+              onChange={(event) => setIdentifier(event.target.value)}
+              placeholder={signup ? 'bridge_player' : t('username or you@example.com', 'nazwa lub ty@example.com')}
+              maxLength={signup ? USERNAME_MAX : 120}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </div>
+          {signup && (
+            <span className="text-[0.63rem] faint">
+              {t(
+                '3–20 characters: lowercase letters, numbers, or underscores. Keep your password safe; recovery is not available yet.',
+                '3–20 znaków: małe litery, cyfry lub podkreślniki. Zachowaj hasło bezpiecznie; odzyskiwanie nie jest jeszcze dostępne.'
+              )}
+            </span>
           )}
-          <button type="button" className="btn btn-primary w-full" onClick={() => setAuthDialog('signin')}>
-            {t('Go to sign in', 'Przejdź do logowania')}
-          </button>
+        </label>
+        <label className="field">
+          <span className="field-label">{t('Password', 'Hasło')}</span>
+          <div className="relative">
+            <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+            <input
+              className="input has-icon"
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+              autoComplete={signup ? 'new-password' : 'current-password'}
+            />
+          </div>
+        </label>
+        {error && <p className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--danger)]">{error}</p>}
+        <button type="submit" className="btn btn-primary w-full" disabled={busy || !accounts}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+          {signup ? t('Create account', 'Utwórz konto') : t('Sign in', 'Zaloguj się')}
+        </button>
+        <div className="flex items-center justify-between gap-3 pt-1 text-[0.78rem]">
           <button
             type="button"
-            className="btn btn-secondary w-full"
-            disabled={resending}
-            onClick={async () => {
-              setResending(true);
-              setError(null);
-              const result = await resendConfirmation(email);
-              setResending(false);
-              if (result.error) setError(result.error);
-              else setResent(true);
-            }}
+            className="font-bold text-[var(--accent)]"
+            onClick={() => setAuthDialog(signup ? 'signin' : 'signup')}
           >
-            {resending ? <Loader2 size={16} className="animate-spin" /> : null}
-            {t('Resend the confirmation link', 'Wyślij link ponownie')}
+            {signup ? t('I already have an account', 'Mam już konto') : t('Create an account', 'Załóż konto')}
           </button>
-          {error && <p className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--danger)]">{error}</p>}
+          <button type="button" className="font-bold muted" onClick={() => setAuthDialog(null)}>
+            {t('Continue as guest', 'Kontynuuj jako gość')}
+          </button>
         </div>
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          {!accounts && (
-            <div className="wj-note">
-              {t(
-                'The server has no Supabase keys. Guest play, solo, and multiplayer all work; ratings and friends are disabled.',
-                'Serwer nie ma kluczy Supabase. Gra gościa, solo i multiplayer działają; ranking i znajomi są wyłączone.'
-              )}
-            </div>
-          )}
-          {signup && (
-            <label className="field">
-              <span className="field-label">{t('Display name', 'Nazwa wyświetlana')}</span>
-              <div className="relative">
-                <User size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-                <input className="input has-icon" value={name} onChange={(event) => setName(event.target.value)} placeholder={t('How should we call you?', 'Jak mamy Cię nazywać?')} maxLength={28} autoComplete="nickname" />
-              </div>
-            </label>
-          )}
-          <label className="field">
-            <span className="field-label">{t('Email', 'E-mail')}</span>
-            <div className="relative">
-              <Mail size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-              <input className="input has-icon" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
-            </div>
-          </label>
-          <label className="field">
-            <span className="field-label">{t('Password', 'Hasło')}</span>
-            <div className="relative">
-              <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-              <input className="input has-icon" type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" autoComplete={signup ? 'new-password' : 'current-password'} />
-            </div>
-          </label>
-          {error && <p className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--danger)]">{error}</p>}
-          <button type="submit" className="btn btn-primary w-full" disabled={busy || !accounts}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : null}
-            {signup ? t('Create account', 'Utwórz konto') : t('Sign in', 'Zaloguj się')}
-          </button>
-          <div className="flex items-center justify-between gap-3 pt-1 text-[0.78rem]">
-            <button
-              type="button"
-              className="font-bold text-[var(--accent)]"
-              onClick={() => setAuthDialog(signup ? 'signin' : 'signup')}
-            >
-              {signup ? t('I already have an account', 'Mam już konto') : t('Create an account', 'Załóż konto')}
-            </button>
-            <button type="button" className="font-bold muted" onClick={() => setAuthDialog(null)}>
-              {t('Continue as guest', 'Kontynuuj jako gość')}
-            </button>
-          </div>
-        </form>
-      )}
+      </form>
     </Modal>
   );
 }
