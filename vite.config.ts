@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Aurora Bridge',
-        short_name: 'Aurora',
+        name: 'Bridge',
+        short_name: 'Bridge',
         description: 'Contract bridge with WJ Mini, bots, and friends.',
         theme_color: '#0b3b34',
         background_color: '#071a16',
@@ -32,7 +32,7 @@ export default defineConfig({
           {
             urlPattern: ({ request }) => request.destination === 'font',
             handler: 'CacheFirst',
-            options: { cacheName: 'aurora-fonts', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 } }
+            options: { cacheName: 'bridge-fonts', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 } }
           }
         ]
       }

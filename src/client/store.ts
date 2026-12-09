@@ -91,18 +91,24 @@ interface AppStore {
 }
 
 function guestKey(): string {
-  const stored = localStorage.getItem('aurora.guestKey');
-  if (stored && /^[A-Za-z0-9_-]{8,64}$/.test(stored)) return stored;
+  const stored = localStorage.getItem('bridge.guestKey') ?? localStorage.getItem('aurora.guestKey');
+  if (stored && /^[A-Za-z0-9_-]{8,64}$/.test(stored)) {
+    localStorage.setItem('bridge.guestKey', stored);
+    return stored;
+  }
   const created = `guest_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-  localStorage.setItem('aurora.guestKey', created);
+  localStorage.setItem('bridge.guestKey', created);
   return created;
 }
 
 function guestName(): string {
-  const stored = localStorage.getItem('aurora.name');
-  if (stored) return stored;
+  const stored = localStorage.getItem('bridge.name') ?? localStorage.getItem('aurora.name');
+  if (stored) {
+    localStorage.setItem('bridge.name', stored);
+    return stored;
+  }
   const created = `Guest ${Math.floor(1000 + Math.random() * 8999)}`;
-  localStorage.setItem('aurora.name', created);
+  localStorage.setItem('bridge.name', created);
   return created;
 }
 
@@ -277,7 +283,7 @@ export const useApp = create<AppStore>((set, get) => {
     },
     setDisplayName: (name) => {
       const clean = name.trim().replace(/\s+/g, ' ').slice(0, 28) || 'Guest';
-      localStorage.setItem('aurora.name', clean);
+      localStorage.setItem('bridge.name', clean);
       set({ displayName: clean });
       if (socket) {
         socket.auth = { get token() { return get().token ?? undefined; }, guestKey: get().guestKey, displayName: clean } as never;

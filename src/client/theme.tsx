@@ -9,10 +9,11 @@ interface ThemeValue {
 }
 
 const ThemeContext = createContext<ThemeValue | null>(null);
-const THEME_KEY = 'aurora.theme';
+const THEME_KEY = 'bridge.theme';
+const LEGACY_THEME_KEY = 'aurora.theme';
 
 function initialTheme(): ThemeMode {
-  const stored = localStorage.getItem(THEME_KEY);
+  const stored = localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
   if (stored === 'light' || stored === 'dark') return stored;
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }

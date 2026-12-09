@@ -20,7 +20,7 @@ export function SettingsPage() {
   const [name, setName] = useState(displayName);
   const defaults = (() => {
     try {
-      return JSON.parse(localStorage.getItem('aurora.defaults') ?? '{}') as { scoring?: string; botLevel?: string };
+      return JSON.parse(localStorage.getItem('bridge.defaults') ?? localStorage.getItem('aurora.defaults') ?? '{}') as { scoring?: string; botLevel?: string };
     } catch {
       return {};
     }
@@ -29,7 +29,7 @@ export function SettingsPage() {
   const [defaultBot, setDefaultBot] = useState(defaults.botLevel === 'friendly' || defaults.botLevel === 'expert' ? defaults.botLevel : 'club');
 
   const saveDefaults = () => {
-    localStorage.setItem('aurora.defaults', JSON.stringify({ scoring: defaultScoring, botLevel: defaultBot }));
+    localStorage.setItem('bridge.defaults', JSON.stringify({ scoring: defaultScoring, botLevel: defaultBot }));
     notify(t('Default table settings saved.', 'Domyślne ustawienia stołu zapisane.'), 'success');
   };
 
@@ -52,7 +52,7 @@ export function SettingsPage() {
             </button>
             <button type="button" className={cn('rounded-xl border p-3 text-left transition', theme === 'dark' ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--surface-3)]')} onClick={() => setTheme('dark')}>
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#071a16] text-[#7fe0c3]"><Moon size={17} /></span>
-              <p className="mt-2 text-[0.8rem] font-extrabold">{t('Aurora night', 'Nocna zorza')}</p>
+              <p className="mt-2 text-[0.8rem] font-extrabold">{t('Midnight', 'Północ')}</p>
               <p className="text-[0.66rem] faint">{t('Deep green dark mode', 'Ciemny leśny motyw')}</p>
             </button>
           </div>
@@ -159,13 +159,13 @@ export function SettingsPage() {
       </div>
 
       <section className="panel mt-4 p-4">
-        <p className="section-label">{t('About Aurora Bridge', 'O Aurora Bridge')}</p>
+        <p className="section-label">{t('About Bridge', 'O Bridge')}</p>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <div className="space-y-2 text-[0.76rem] leading-relaxed muted">
             <p>
               {t(
-                'Aurora Bridge is a mobile-first contract bridge table built around the WJ Mini system. The bidding engine implements the supplied mini chart in full and falls back to natural bridge when a competitive sequence is not defined.',
-                'Aurora Bridge to stół brydżowy projektowany najpierw na mobile, zbudowany wokół systemu WJ Mini. Silnik licytacji implementuje pełną dostarczoną mini-tabelę i przechodzi na naturalnego brydża, gdy sekwencja konkurencyjna nie jest opisana.'
+                'Bridge is a mobile-first contract bridge table built around the WJ Mini system. The bidding engine implements the supplied mini chart in full and falls back to natural bridge when a competitive sequence is not defined.',
+                'Bridge to stół brydżowy projektowany najpierw na mobile, zbudowany wokół systemu WJ Mini. Silnik licytacji implementuje pełną dostarczoną mini-tabelę i przechodzi na naturalnego brydża, gdy sekwencja konkurencyjna nie jest opisana.'
               )}
             </p>
             <p>

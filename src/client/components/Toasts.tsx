@@ -25,9 +25,9 @@ export function Toasts() {
           {invite && (
             <motion.div
               key="invite"
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
+              exit={{ opacity: 0, y: 4 }}
               className="pointer-events-auto panel-solid flex items-center gap-3 p-3"
             >
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">✦</div>
@@ -56,9 +56,9 @@ export function Toasts() {
           {toast && (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
+              exit={{ opacity: 0, y: 4 }}
               className={`toast pointer-events-auto ${toast.kind}`}
             >
               {icon}

@@ -4,7 +4,7 @@ export const config = {
   port: Number(process.env.PORT ?? 7860),
   host: process.env.HOST ?? '0.0.0.0',
   publicOrigin: process.env.PUBLIC_ORIGIN ?? 'http://localhost:7860',
-  sessionSecret: process.env.SESSION_SECRET ?? 'aurora-dev-secret',
+  sessionSecret: process.env.SESSION_SECRET ?? 'bridge-dev-secret',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',

@@ -1,4 +1,4 @@
-# Aurora Bridge
+# Bridge
 
 A complete, mobile-first contract bridge table with **WJ Mini**, three levels of bots, public and private multiplayer rooms, bidding and card-play coaching, English/Polish UI, dark mode, friends, spectators, chat, Elo ratings, and achievements.
 
@@ -6,7 +6,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/micpilar/bridge)
 
-![Aurora Bridge](public/icon-512.png)
+![Bridge](public/icon-512.png)
 
 ## What is included
 
@@ -17,7 +17,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
 - **Optional accounts** — Supabase email/password auth, Elo leaderboards, match history, achievements, friends, and invitations. Guest play works without any keys.
-- **Polish / English** interface and warm parchment / aurora-night themes.
+- **Polish / English** interface and warm parchment / midnight themes.
 - **Installable PWA** with large touch targets and a seat-rotated table built for one thumb.
 
 ## Scoring and ratings
@@ -32,13 +32,13 @@ Elo is updated only when all four seats are signed-in humans and the match is Ch
 
 The auction starts with the dealer and each call must outrank the previous bid. Three passes end the auction (four if nobody bid). The first player on the declaring side to name the final strain becomes declarer; their partner's hand is dummy.
 
-During play, Aurora draws you at the bottom, partner at the top, and opponents on the left and right. Legal cards are highlighted, illegal cards are dimmed, and the trick winner is shown before the next lead. The Hint button ranks legal plays and explains the choice. Claim and Concede are in the table menu.
+During play, the table draws you at the bottom, partner at the top, and opponents on the left and right. Legal cards are highlighted, illegal cards are dimmed, and the trick winner is shown before the next lead. The Hint button ranks legal plays and explains the choice. Claim and Concede are in the table menu.
 
 ## WJ Mini credit
 
 WJ Mini is the work of **Sławomir Maciejewski**. The supplied `wj_mini.pdf` is used as a local reference only; it is **not** redistributed in this repository, the Docker image, or the live app. The implementation is an original code interpretation of the mini chart. System names and terminology remain credited to their author.
 
-The 2NT continuation chart lists 4♣ twice, once as Gerber and once as diamonds. Aurora resolves this by using **4♣ as Gerber** and **4♦ as Texas diamonds**, and documents the choice in the in-game hints.
+The 2NT continuation chart lists 4♣ twice, once as Gerber and once as diamonds. Bridge resolves this by using **4♣ as Gerber** and **4♦ as Texas diamonds**, and documents the choice in the in-game hints.
 
 ## Tech
 
@@ -84,7 +84,7 @@ Without the three Supabase values, accounts and social features are disabled; ev
 
 1. Create a Supabase project.
 2. Run `supabase/schema.sql` in the SQL editor. It creates profiles, friendships, games, and achievements, enables RLS, and grants the server role access.
-3. Enable **Email** auth. For the simplest local flow, disable “Confirm email”; otherwise users receive a confirmation link before their first sign-in.
+3. Enable **Email** auth. In **Auth → URL Configuration**, set **Site URL** to the deployed origin (for example `https://micpilar-bridge.onrender.com`) and add the same origin plus `/**` to **Redirect URLs**. Add `http://localhost:5173/**` and `http://localhost:7860/**` for local development. Confirmation links otherwise fall back to `http://localhost:3000`.
 4. Put the project URL, publishable key, and secret key into `.env` (or the hosting provider's secrets).
 5. Restart the server. `/api/health` reports `"accounts": true`.
 
@@ -104,8 +104,8 @@ The free instance sleeps after 15 minutes without HTTP or WebSocket traffic. The
 The included `Dockerfile` still works for any Docker host. It builds the client and server and listens on port `7860`:
 
 ```bash
-docker build -t aurora-bridge .
-docker run --rm -p 7860:7860 --env-file .env aurora-bridge
+docker build -t bridge .
+docker run --rm -p 7860:7860 --env-file .env bridge
 ```
 
 Hugging Face Docker Spaces now require a paid PRO subscription, so the free deployment path is Render. Static Spaces cannot run the authoritative Socket.IO server.

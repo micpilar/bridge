@@ -73,13 +73,13 @@ export function TutorialPage() {
 
   return (
     <div className="pt-6 md:pt-10">
-      <div className="aurora-hero p-5 md:p-8">
+      <div className="hero-panel p-5 md:p-8">
         <span className="eyebrow"><BookOpen size={12} /> {t('The friendly tutorial', 'Przyjazny samouczek')}</span>
         <h1 className="display-lg mt-3">{t('Bridge is simpler once someone tells you what to look at.', 'Brydż jest prostszy, gdy ktoś powie Ci, na co patrzeć.')}</h1>
         <p className="mt-3 max-w-3xl text-[0.9rem] leading-relaxed muted">
           {t(
-            'This guide teaches the table, the auction, and — most importantly — what to actually do when the cards are on the table. WJ Mini is a complete Polish club system; Aurora implements the full mini chart declared in the source PDF, and falls back to natural bridge with an explanation when a sequence is not covered.',
-            'Ten przewodnik uczy stołu, licytacji i — co najważniejsze — co naprawdę robić, gdy karty leżą na stole. WJ Mini to kompletny polski system treflowy; Aurora implementuje pełną mini-tabelę z PDF-a, a gdy sekwencja nie jest opisana, przechodzi na naturalnego brydża i wyjaśnia dlaczego.'
+            'This guide teaches the table, the auction, and — most importantly — what to actually do when the cards are on the table. WJ Mini is a complete Polish club system; the engine implements the full mini chart declared in the source PDF, and falls back to natural bridge with an explanation when a sequence is not covered.',
+            'Ten przewodnik uczy stołu, licytacji i — co najważniejsze — co naprawdę robić, gdy karty leżą na stole. WJ Mini to kompletny polski system treflowy; silnik implementuje pełną mini-tabelę z PDF-a, a gdy sekwencja nie jest opisana, przechodzi na naturalnego brydża i wyjaśnia dlaczego.'
           )}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -111,7 +111,7 @@ export function TutorialPage() {
             </div>
             <div className="wj-note">
               <strong className="text-[var(--ink)]">{t('Your seat rotates to the bottom.', 'Twoje miejsce obraca się na dół.')}</strong>{' '}
-              {t('Aurora always draws you at the bottom, partner at the top, opponents left and right — whichever compass seat you hold.', 'Aurora zawsze rysuje Cię na dole, partnera na górze, przeciwników po bokach — niezależnie od tego, jakie miejsce zajmujesz na kompasie.')}
+              {t('The table always draws you at the bottom, partner at the top, opponents left and right — whichever compass seat you hold.', 'Stół zawsze rysuje Cię na dole, partnera na górze, przeciwników po bokach — niezależnie od tego, jakie miejsce zajmujesz na kompasie.')}
             </div>
           </Section>
 
@@ -152,21 +152,21 @@ export function TutorialPage() {
             <ul className="list-disc pl-5 text-[0.85rem] leading-relaxed muted">
               <li>{t('Pass, double (X), and redouble (XX) are always available when legal. A double multiplies penalties; redouble multiplies them again.', 'Pas, kontra (X) i rekontra (XX) są dostępne, gdy są legalne. Kontra mnoży kary; rekontra mnoży je ponownie.')}</li>
               <li>{t('An exclamation mark marks a conventional call. The explanation is stored with the bid, in both languages.', 'Wykrzyknik oznacza odzywkę konwencyjną. Wyjaśnienie jest zapisane przy odzywce, w obu językach.')}</li>
-              <li>{t('Do not worry about memorising everything: press Hint on your turn and Aurora proposes a call with a reason.', 'Nie musisz uczyć się wszystkiego na pamięć: naciśnij Podpowiedź w swojej kolejce, a Aurora zaproponuje odzywkę wraz z uzasadnieniem.')}</li>
+              <li>{t('Do not worry about memorising everything: press Hint on your turn and the coach proposes a call with a reason.', 'Nie musisz uczyć się wszystkiego na pamięć: naciśnij Podpowiedź w swojej kolejce, a trener zaproponuje odzywkę wraz z uzasadnieniem.')}</li>
             </ul>
           </Section>
 
           <Section id="wj" kicker={t('System reference', 'Dokumentacja systemu')} title={t('The WJ Mini chart', 'Tabela WJ Mini')} icon={BookOpen}>
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
-                'Aurora implements the WJ Mini chart from the supplied PDF. The summary below is the practical version; the game’s hint engine contains the full branching logic. If a sequence is not defined, the engine plays natural standard bridge and says so rather than inventing a convention.',
-                'Aurora implementuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, silnik gra naturalnym standardem i mówi o tym, zamiast wymyślać konwencję.'
+                'The engine implements the WJ Mini chart from the supplied PDF. The summary below is the practical version; the game’s hint engine contains the full branching logic. If a sequence is not defined, the engine plays natural standard bridge and says so rather than inventing a convention.',
+                'Silnik implementuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, silnik gra naturalnym standardem i mówi o tym, zamiast wymyślać konwencję.'
               )}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {[
                 { title: t('1♣ — 18–22, any shape', '1♣ — 18–22, dowolny układ'), body: t('Polish club. Responses: 1♦ negative (0–7); 1♥/1♠/2♣/2♦ natural positives, 5+ cards; 1NT 8–11; 2NT 12–14; 3NT 15–17.', 'Polski trefl. Odpowiedzi: 1♦ negatywne (0–7); 1♥/1♠/2♣/2♦ naturalne pozytywne, 5+ kart; 1NT 8–11; 2NT 12–14; 3NT 15–17.') },
-                { title: t('1♦ — 12–17, 5+ diamonds', '1♦ — 12–17, 5+ kar'), body: t('May be a four-card suit only in the Polish club style when no other opening fits; Aurora requires five in the normal chart.', 'Może być czterokartowy tylko w stylu polskim, gdy nic innego nie pasuje; Aurora w normalnej tabeli wymaga pięciu.') },
+                { title: t('1♦ — 12–17, 5+ diamonds', '1♦ — 12–17, 5+ kar'), body: t('May be a four-card suit only in the Polish club style when no other opening fits; the normal chart requires five.', 'Może być czterokartowy tylko w stylu polskim, gdy nic innego nie pasuje; normalna tabela wymaga pięciu.') },
                 { title: t('1♥ / 1♠ — 12–17, 5+ major', '1♥ / 1♠ — 12–17, 5+ starszy'), body: t('Five-card majors. Raise with fit and 6–9; 2NT is usually invitational or better with fit; splinters and Odwrotka continuations follow the chart.', 'Starsze pięciokartowe. Podniesienie z fitem i 6–9; 2NT zwykle inwit lub lepiej z fitem; splintery i dalsze odzywki po Odwrotce zgodnie z tabelą.') },
                 { title: t('1NT — 15–17 balanced', '1NT — 15–17 zrównoważone'), body: t('Stayman 2♣, transfers 2♦/2♥/2♠/3♣, Gerber 4♣, 4NT natural/invitational. After a double, system is off and bids are natural.', 'Stayman 2♣, transfery 2♦/2♥/2♠/3♣, Gerber 4♣, 4NT naturalne/inwitujące. Po kontrze system wyłączony, odzywki naturalne.') },
                 { title: t('2♣ — 23+ or Acol', '2♣ — 23+ lub Acol'), body: t('Strong artificial 2♣. 2♦ waiting; subsequent bids natural, 2NT balanced 23–24.', 'Silne sztuczne 2♣. 2♦ oczekujące; kolejne odzywki naturalne, 2NT zrównoważone 23–24.') },
@@ -184,8 +184,8 @@ export function TutorialPage() {
             </div>
             <div className="wj-note">
               {t(
-                'The 2NT chart lists 4♣ twice — once as Gerber and once as diamonds. Aurora uses 4♣ as Gerber and 4♦ as Texas diamonds, and shows that note in the bidding hints.',
-                'Tabela po 2NT wymienia 4♣ dwukrotnie — raz jako Gerber, raz jako kara. Aurora używa 4♣ jako Gerbera, a 4♦ jako Teksasu na kara, i pokazuje tę uwagę w podpowiedziach licytacji.'
+                'The 2NT chart lists 4♣ twice — once as Gerber and once as diamonds. The engine uses 4♣ as Gerber and 4♦ as Texas diamonds, and shows that note in the bidding hints.',
+                'Tabela po 2NT wymienia 4♣ dwukrotnie — raz jako Gerber, raz jako kara. Silnik używa 4♣ jako Gerbera, a 4♦ jako Teksasu na kara, i pokazuje tę uwagę w podpowiedziach licytacji.'
               )}
             </div>
           </Section>
@@ -253,7 +253,7 @@ export function TutorialPage() {
             </div>
             <div className="wj-note">
               <strong className="text-[var(--ink)]">{t('When the choice is not obvious, ask the coach.', 'Gdy wybór nie jest oczywisty, zapytaj trenera.')}</strong>{' '}
-              {t('Press Hint during play. Aurora ranks legal cards and explains the reason in plain language — cash the boss, win cheaply, duck, ruff, or discard the least useful card. The hint never forces you to follow it.', 'Naciśnij Podpowiedź w rozgrywce. Aurora szereguje legalne karty i wyjaśnia powód prostym językiem — weź pewną lewę, wygraj tanio, przepuść, przebij albo zrzuć najmniej przydatną kartę. Podpowiedź nigdy nie zmusza Cię do jej wykonania.')}
+              {t('Press Hint during play. The coach ranks legal cards and explains the reason in plain language — cash the boss, win cheaply, duck, ruff, or discard the least useful card. The hint never forces you to follow it.', 'Naciśnij Podpowiedź w rozgrywce. Trener szereguje legalne karty i wyjaśnia powód prostym językiem — weź pewną lewę, wygraj tanio, przepuść, przebij albo zrzuć najmniej przydatną kartę. Podpowiedź nigdy nie zmusza Cię do jej wykonania.')}
             </div>
             <p className="text-[0.85rem] leading-relaxed muted">
               {t(
@@ -291,7 +291,7 @@ export function TutorialPage() {
                 { title: t('Bid hints', 'Podpowiedzi licytacji'), body: t('Tap Hint on your turn. You get up to four suggested calls, ranked, with the WJ rule name and a plain-language explanation. Alerts mark conventions.', 'Naciśnij Podpowiedź w swojej kolejce. Dostajesz do czterech propozycji, uszeregowanych, z nazwą reguły WJ i wyjaśnieniem prostym językiem. Alerty oznaczają konwencje.') },
                 { title: t('Card hints', 'Podpowiedzi rozgrywki'), body: t('During play the coach ranks legal cards and explains the choice: cash, duck, ruff, draw trumps, or discard. The gold outline shows the first suggestion; the others are listed in the hint sheet.', 'W rozgrywce trener szereguje legalne karty i wyjaśnia wybór: weź, przepuść, przebij, ściągnij atuty albo zrzuć. Złota obwódka pokazuje pierwszą propozycję; pozostałe są w panelu podpowiedzi.') },
                 { title: t('Bid explanations', 'Wyjaśnienia odzywek'), body: t('Every alert stores its meaning. Tap an alerted bid in the auction history to reopen the explanation in English or Polish.', 'Każdy alert przechowuje znaczenie. Dotknij alertowanej odzywki w historii licytacji, aby ponownie otworzyć wyjaśnienie po polsku lub angielsku.') },
-                { title: t('Natural fallback', 'Naturalne przejście'), body: t('If the WJ Mini chart does not define a competitive sequence, Aurora chooses a sound natural call and labels it as a natural fallback. It never pretends an undefined convention exists.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, Aurora wybiera rozsądną naturalną odzywkę i oznacza ją jako naturalne przejście. Nigdy nie udaje, że nieistniejąca konwencja istnieje.') }
+                { title: t('Natural fallback', 'Naturalne przejście'), body: t('If the WJ Mini chart does not define a competitive sequence, the engine chooses a sound natural call and labels it as a natural fallback. It never pretends an undefined convention exists.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, silnik wybiera rozsądną naturalną odzywkę i oznacza ją jako naturalne przejście. Nigdy nie udaje, że nieistniejąca konwencja istnieje.') }
               ].map((item) => (
                 <div key={item.title} className="flex gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
                   <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
@@ -307,8 +307,8 @@ export function TutorialPage() {
           <Section id="scoring" kicker={t('Numbers', 'Liczby')} title={t('Scoring without a spreadsheet', 'Punktacja bez arkusza')} icon={CircleDollarSign}>
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
-                'Aurora supports Chicago (four deals, rotating vulnerability), rubber bridge, and a single deal. Solo defaults to Chicago. The scoreboard shows contract points, bonuses, penalties, and the running match total, with a breakdown in both languages.',
-                'Aurora obsługuje Chicago (cztery rozdania, zmienna strefa), rubber bridge i pojedyncze rozdanie. Solo domyślnie gra Chicago. Tablica wyników pokazuje punkty za kontrakt, premie, kary i sumę meczu, z rozbiciem w obu językach.'
+                'Bridge supports Chicago (four deals, rotating vulnerability), rubber bridge, and a single deal. Solo defaults to Chicago. The scoreboard shows contract points, bonuses, penalties, and the running match total, with a breakdown in both languages.',
+                'Bridge obsługuje Chicago (cztery rozdania, zmienna strefa), rubber bridge i pojedyncze rozdanie. Solo domyślnie gra Chicago. Tablica wyników pokazuje punkty za kontrakt, premie, kary i sumę meczu, z rozbiciem w obu językach.'
               )}
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[0.85rem] leading-relaxed muted">

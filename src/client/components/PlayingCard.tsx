@@ -8,6 +8,7 @@ interface PlayingCardProps {
   back?: boolean;
   playable?: boolean;
   dimmed?: boolean;
+  inactive?: boolean;
   hinted?: boolean;
   selected?: boolean;
   className?: string;
@@ -22,6 +23,7 @@ export function PlayingCard({
   back = false,
   playable = false,
   dimmed = false,
+  inactive = false,
   hinted = false,
   selected = false,
   className,
@@ -50,6 +52,7 @@ export function PlayingCard({
         red && 'red',
         playable && 'playable',
         dimmed && 'dimmed',
+        inactive && 'inactive',
         hinted && 'hinted',
         selected && 'selected',
         className

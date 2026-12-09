@@ -128,9 +128,9 @@ export function FriendsPage() {
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <div className="relative flex-1 sm:w-64">
-            <UserRoundPlus size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+            <UserRoundPlus size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
             <input
-              className="input pl-9"
+              className="input has-icon"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               placeholder={t('Username', 'Nazwa użytkownika')}

@@ -281,4 +281,4 @@ io.on('connection', (socket) => {
 });
 
 await app.listen({ port: config.port, host: config.host });
-console.log(`Aurora Bridge listening on http://${config.host}:${config.port}`);
+console.log(`Bridge listening on http://${config.host}:${config.port}`);

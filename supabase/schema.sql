@@ -1,4 +1,4 @@
--- Aurora Bridge — Supabase schema
+-- Bridge — Supabase schema
 -- Run this in the Supabase SQL editor (or with a Postgres client) once.
 -- The game server uses the service-role key, which bypasses RLS. Client-side
 -- policies below only expose a signed-in player's own data.

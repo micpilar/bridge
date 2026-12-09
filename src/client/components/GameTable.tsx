@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Hand,
   Lightbulb,
   Link2,
+  ListOrdered,
   Loader2,
   Menu,
   MessageCircle,
@@ -120,6 +121,55 @@ function CallPill({ entry, onClick }: { entry: AuctionCall; onClick?: () => void
   );
 }
 
+function AuctionHistory({
+  calls,
+  selected,
+  onSelect,
+  lang,
+  t
+}: {
+  calls: AuctionCall[];
+  selected: number | null;
+  onSelect: (index: number | null) => void;
+  lang: 'en' | 'pl';
+  t: (en: string, pl: string) => string;
+}) {
+  const entry = selected != null ? calls[selected] : undefined;
+  return (
+    <>
+      <div className="auction-history">
+        {calls.length === 0 ? (
+          <p className="text-[0.72rem] faint">{t('No calls yet. The dealer opens the auction.', 'Brak odzywek. Rozdający otwiera licytację.')}</p>
+        ) : (
+          calls.map((call, index) => (
+            <CallPill
+              key={`${call.seat}-${index}`}
+              entry={call}
+              onClick={() => onSelect(selected === index ? null : index)}
+            />
+          ))
+        )}
+      </div>
+      {entry && (
+        <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2.5 text-[0.73rem] leading-relaxed">
+          <div className="mb-1 flex items-center gap-1.5">
+            <span className="font-extrabold">{entry.seat} · {callLabel(entry.call)}</span>
+            {entry.alert
+              ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
+              : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
+            <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => onSelect(null)} aria-label="Close"><X size={13} /></button>
+          </div>
+          <p className="muted">
+            {lang === 'pl'
+              ? entry.explanationPl ?? entry.explanation ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')
+              : entry.explanation ?? entry.explanationPl ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')}
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function GameTable({ room }: { room: RoomView }) {
   const navigate = useNavigate();
   const playCard = useApp((state) => state.playCard);
@@ -184,8 +234,26 @@ export function GameTable({ room }: { room: RoomView }) {
   }, [play?.currentPlayer, play?.tricks.length, board?.status]);
 
   useEffect(() => {
+    setSelectedCall(null);
+  }, [board?.boardNumber, board?.status]);
+
+  useEffect(() => {
     if (play && play.status === 'playing') setClaimTricks(Math.max(1, 13 - play.tricks.length));
   }, [play?.tricks.length, play?.status]);
+
+  // Once the auction ends, bring the player's hand into view so play can start
+  // without hunting for it. The table stays directly above.
+  const playScrolled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!board || board.status !== 'play') return;
+    const key = `${board.boardNumber}:play`;
+    if (playScrolled.current === key) return;
+    playScrolled.current = key;
+    const timer = window.setTimeout(() => {
+      document.querySelector('.hand-bar')?.scrollIntoView({ block: 'end', behavior: 'instant' as ScrollBehavior });
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [board?.boardNumber, board?.status]);
 
   if (!game || !board) {
     return (
@@ -462,6 +530,32 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       </section>
 
+      {(board.status === 'play' || board.status === 'scored') && (
+        <section className="panel mt-3 p-3 md:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]"><ListOrdered size={15} /></span>
+              <div>
+                <p className="text-[0.82rem] font-extrabold">{t('Auction', 'Licytacja')}</p>
+                <p className="text-[0.62rem] faint">
+                  {t('Full bidding history', 'Pełna historia licytacji')} · {t('Dealer', 'Rozdaje')} {board.dealer} · {vulnerabilityLabel(board.vulnerability)}
+                </p>
+              </div>
+            </div>
+            {(play?.contract || board.result?.contract) && (
+              <span className="chip !py-1 !text-[0.62rem]">{contractLabel(play?.contract ?? board.result?.contract ?? null)}</span>
+            )}
+          </div>
+          <AuctionHistory
+            calls={currentCalls}
+            selected={selectedCall}
+            onSelect={setSelectedCall}
+            lang={lang}
+            t={t}
+          />
+        </section>
+      )}
+
       {board.status === 'auction' && auctionState && (
         <section className="panel mt-3 p-3 md:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -493,36 +587,13 @@ export function GameTable({ room }: { room: RoomView }) {
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-1">
-            {currentCalls.length === 0 ? (
-              <p className="text-[0.72rem] faint">{t('No calls yet. The dealer opens the auction.', 'Brak odzywek. Rozdający otwiera licytację.')}</p>
-            ) : (
-              currentCalls.map((entry, index) => (
-                <CallPill
-                  key={`${entry.seat}-${index}`}
-                  entry={entry}
-                  onClick={() => setSelectedCall(selectedCall === index ? null : index)}
-                />
-              ))
-            )}
-          </div>
-
-          {selectedCall != null && currentCalls[selectedCall] && (
-            <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2.5 text-[0.73rem] leading-relaxed">
-              <div className="mb-1 flex items-center gap-1.5">
-                <span className="font-extrabold">{currentCalls[selectedCall]!.seat} · {callLabel(currentCalls[selectedCall]!.call)}</span>
-                {currentCalls[selectedCall]!.alert
-                  ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
-                  : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
-                <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => setSelectedCall(null)} aria-label="Close"><X size={13} /></button>
-              </div>
-              <p className="muted">
-                {lang === 'pl'
-                  ? currentCalls[selectedCall]!.explanationPl ?? currentCalls[selectedCall]!.explanation ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')
-                  : currentCalls[selectedCall]!.explanation ?? currentCalls[selectedCall]!.explanationPl ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')}
-              </p>
-            </div>
-          )}
+          <AuctionHistory
+            calls={currentCalls}
+            selected={selectedCall}
+            onSelect={setSelectedCall}
+            lang={lang}
+            t={t}
+          />
 
           {hint && hint.suggestions.length > 0 && (
             <div className="mt-2 rounded-xl border border-[color-mix(in_srgb,var(--gold)_35%,transparent)] bg-[color-mix(in_srgb,var(--gold)_6%,transparent)] p-2.5">
@@ -624,11 +695,11 @@ export function GameTable({ room }: { room: RoomView }) {
                       card={card}
                       index={index}
                       playable={isLegal && dummyIsActive && !spectator}
-                      dimmed={!isLegal && dummyIsActive}
+                      dimmed={dummyIsActive && !isLegal}
+                      inactive={!dummyIsActive}
                       hinted={hintKeys.has(cardKey(card))}
                       selected={isSelected}
                       onClick={() => void attemptPlay(card, true)}
-                      className={!isLegal && !dummyIsActive ? 'opacity-90' : undefined}
                     />
                   );
                 })}
@@ -647,7 +718,7 @@ export function GameTable({ room }: { room: RoomView }) {
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => void attemptPlay(selected.card, selected.asDummy)}>
                     <Play size={13} /> {t('Play', 'Zagraj')} {cardLabel(selected.card)}
                   </button>
-                ) : myTurnLabel(auctionTurn, playTurn) ? (
+                ) : handIsActive ? (
                   <span className="turn-indicator"><span className="badge-dot online" /> {t('Your turn', 'Twoja kolej')}</span>
                 ) : null}
               </div>
@@ -668,7 +739,8 @@ export function GameTable({ room }: { room: RoomView }) {
                       card={card}
                       index={index}
                       playable={isLegal && handIsActive}
-                      dimmed={!isLegal || !handIsActive}
+                      dimmed={handIsActive && !isLegal}
+                      inactive={!handIsActive}
                       hinted={hintKeys.has(cardKey(card))}
                       selected={isSelected}
                       onClick={() => void attemptPlay(card, false)}
@@ -922,10 +994,6 @@ export function GameTable({ room }: { room: RoomView }) {
       </Modal>
     </div>
   );
-}
-
-function myTurnLabel(auctionTurn: boolean, playTurn: boolean): boolean {
-  return auctionTurn || playTurn;
 }
 
 function nextSeatBy(seat: Seat, offset: number): Seat {

@@ -57,7 +57,7 @@ import { computeTeamElo } from './elo';
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 
-const BOT_NAMES = ['Aurora', 'Borealis', 'Polaris', 'Lumen', 'Nova', 'Vega', 'Mira', 'Orion'];
+const BOT_NAMES = ['Borealis', 'Polaris', 'Lumen', 'Nova', 'Vega', 'Mira', 'Orion', 'Lyra'];
 
 interface RoomSeat extends SeatConfig {
   playerKey: string | null;
@@ -299,6 +299,7 @@ export class RoomManager {
         dealer: board.deal.dealer,
         vulnerability: board.deal.vulnerability,
         status: board.status,
+        auction: board.auction.calls,
         contract: board.play?.contract ?? null,
         result: board.result
       }))
@@ -357,7 +358,7 @@ export class RoomManager {
     const message: ChatMessage = {
       id: Math.random().toString(36).slice(2),
       seat: 'system',
-      name: 'Aurora',
+      name: 'Table',
       text,
       at: now()
     };
@@ -377,7 +378,7 @@ export class RoomManager {
     while (this.rooms.has(code)) code = randomCode();
     const room: Room = {
       code,
-      name: payload.name.trim().slice(0, 40) || 'Aurora table',
+      name: payload.name.trim().slice(0, 40) || 'Bridge table',
       visibility: payload.visibility === 'private' ? 'private' : 'public',
       scoringMode: payload.scoringMode,
       botLevel,

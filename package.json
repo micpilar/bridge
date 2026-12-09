@@ -1,9 +1,9 @@
 {
-  "name": "aurora-bridge",
+  "name": "bridge",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Aurora Bridge — mobile-first contract bridge with WJ Mini, bots, and multiplayer.",
+  "description": "Bridge — mobile-first contract bridge with WJ Mini, bots, and multiplayer.",
   "scripts": {
     "dev": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"tsx watch server/index.ts\"",
     "dev:client": "vite",

@@ -10,10 +10,11 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-const LANG_KEY = 'aurora.lang';
+const LANG_KEY = 'bridge.lang';
+const LEGACY_LANG_KEY = 'aurora.lang';
 
 function initialLang(): Lang {
-  const stored = localStorage.getItem(LANG_KEY);
+  const stored = localStorage.getItem(LANG_KEY) ?? localStorage.getItem(LEGACY_LANG_KEY);
   if (stored === 'en' || stored === 'pl') return stored;
   return navigator.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 }

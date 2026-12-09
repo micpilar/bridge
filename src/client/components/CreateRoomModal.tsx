@@ -21,11 +21,12 @@ const defaultSeats: Record<Seat, SeatChoice> = {
   W: { kind: 'bot' }
 };
 
-const DEFAULTS_KEY = 'aurora.defaults';
+const DEFAULTS_KEY = 'bridge.defaults';
+const LEGACY_DEFAULTS_KEY = 'aurora.defaults';
 
 function loadDefaults(): { scoring: ScoringMode; botLevel: BotLevel } {
   try {
-    const parsed = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? '{}') as { scoring?: ScoringMode; botLevel?: BotLevel };
+    const parsed = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? localStorage.getItem(LEGACY_DEFAULTS_KEY) ?? '{}') as { scoring?: ScoringMode; botLevel?: BotLevel };
     return {
       scoring: parsed.scoring === 'rubber' || parsed.scoring === 'single' ? parsed.scoring : 'chicago',
       botLevel: parsed.botLevel === 'friendly' || parsed.botLevel === 'expert' ? parsed.botLevel : 'club'
@@ -94,7 +95,7 @@ export function CreateRoomModal({
       title={solo ? t('Sit down with three bots', 'Zasiądź do stołu z trzema botami') : t('Open a new table', 'Otwórz nowy stół')}
       subtitle={
         solo
-          ? t('A full Chicago or rubber match against Aurora’s bots. Change the pace any time.', 'Pełny mecz Chicago lub rubber z botami Aurory. Tempo możesz zmienić w każdej chwili.')
+          ? t('A full Chicago or rubber match against the bots. Change the pace any time.', 'Pełny mecz Chicago lub rubber z botami. Tempo możesz zmienić w każdej chwili.')
           : t('Invite friends, fill seats with bots, or leave a place open for a stranger.', 'Zaproś znajomych, uzupełnij miejsca botami albo zostaw wolne dla innych.')
       }
     >
@@ -173,7 +174,7 @@ export function CreateRoomModal({
                       <Avatar name={isHost ? displayName : choice.kind === 'bot' ? 'Bot' : 'Open'} seed={seat} size="sm" bot={choice.kind === 'bot'} />
                       <div className="min-w-0">
                         <p className="truncate text-[0.78rem] font-extrabold">
-                          {isHost ? displayName : choice.kind === 'bot' ? t('Aurora bot', 'Bot Aurory') : choice.kind === 'human' ? t('Open for a human', 'Wolne dla gracza') : t('Empty seat', 'Puste miejsce')}
+                          {isHost ? displayName : choice.kind === 'bot' ? t('Bot', 'Bot') : choice.kind === 'human' ? t('Open for a human', 'Wolne dla gracza') : t('Empty seat', 'Puste miejsce')}
                         </p>
                         <p className="text-[0.64rem] faint">
                           {isHost ? t('Host · you', 'Gospodarz · Ty') : choice.kind === 'bot' ? botLevelLabel(level) : choice.kind === 'human' ? t('Can be claimed in the lobby', 'Do zajęcia w poczekalni') : t('Must be filled before start', 'Trzeba wypełnić przed startem')}
@@ -205,7 +206,7 @@ export function CreateRoomModal({
           <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
             <div className="lobby-seat-preview">
               <div className="mini-seat"><Avatar name={displayName} seed={displayName} size="sm" /> {displayName} · N</div>
-              <div className="mini-seat"><Avatar name="Bot" seed="e" size="sm" bot /> Aurora · E</div>
+              <div className="mini-seat"><Avatar name="Bot" seed="e" size="sm" bot /> Bot · E</div>
               <div className="mini-seat"><Avatar name="Bot" seed="s" size="sm" bot /> Polaris · S</div>
               <div className="mini-seat"><Avatar name="Bot" seed="w" size="sm" bot /> Vega · W</div>
             </div>

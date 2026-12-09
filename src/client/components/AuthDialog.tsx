@@ -3,7 +3,7 @@ import { Mail, Lock, User, Loader2 } from 'lucide-react';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Modal } from './Overlay';
-import { signIn, signUp } from '../auth';
+import { resendConfirmation, signIn, signUp } from '../auth';
 
 export function AuthDialog() {
   const mode = useApp((state) => state.authDialog);
@@ -15,6 +15,8 @@ export function AuthDialog() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resent, setResent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkMail, setCheckMail] = useState(false);
 
@@ -22,6 +24,7 @@ export function AuthDialog() {
     if (mode) {
       setError(null);
       setCheckMail(false);
+      setResent(false);
     }
   }, [mode]);
 
@@ -44,7 +47,7 @@ export function AuthDialog() {
         setCheckMail(true);
         return;
       }
-      notify(t('Welcome to Aurora Bridge.', 'Witaj w Aurora Bridge.'), 'success');
+      notify(t('Welcome to Bridge.', 'Witaj w Bridge.'), 'success');
       setAuthDialog(null);
     } else {
       const result = await signIn(email.trim(), password);
@@ -77,9 +80,31 @@ export function AuthDialog() {
               `Wysłaliśmy link potwierdzający na ${email}. Otwórz go, a następnie wróć tutaj i zaloguj się.`
             )}
           </p>
+          {resent && (
+            <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--accent)]">
+              {t('A fresh link is on its way.', 'Nowy link jest w drodze.')}
+            </p>
+          )}
           <button type="button" className="btn btn-primary w-full" onClick={() => setAuthDialog('signin')}>
             {t('Go to sign in', 'Przejdź do logowania')}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            disabled={resending}
+            onClick={async () => {
+              setResending(true);
+              setError(null);
+              const result = await resendConfirmation(email);
+              setResending(false);
+              if (result.error) setError(result.error);
+              else setResent(true);
+            }}
+          >
+            {resending ? <Loader2 size={16} className="animate-spin" /> : null}
+            {t('Resend the confirmation link', 'Wyślij link ponownie')}
+          </button>
+          {error && <p className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--danger)]">{error}</p>}
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
@@ -95,23 +120,23 @@ export function AuthDialog() {
             <label className="field">
               <span className="field-label">{t('Display name', 'Nazwa wyświetlana')}</span>
               <div className="relative">
-                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-                <input className="input pl-9" value={name} onChange={(event) => setName(event.target.value)} placeholder={t('How should we call you?', 'Jak mamy Cię nazywać?')} maxLength={28} autoComplete="nickname" />
+                <User size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+                <input className="input has-icon" value={name} onChange={(event) => setName(event.target.value)} placeholder={t('How should we call you?', 'Jak mamy Cię nazywać?')} maxLength={28} autoComplete="nickname" />
               </div>
             </label>
           )}
           <label className="field">
             <span className="field-label">{t('Email', 'E-mail')}</span>
             <div className="relative">
-              <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-              <input className="input pl-9" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
+              <Mail size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+              <input className="input has-icon" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
             </div>
           </label>
           <label className="field">
             <span className="field-label">{t('Password', 'Hasło')}</span>
             <div className="relative">
-              <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-              <input className="input pl-9" type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" autoComplete={signup ? 'new-password' : 'current-password'} />
+              <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
+              <input className="input has-icon" type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" autoComplete={signup ? 'new-password' : 'current-password'} />
             </div>
           </label>
           {error && <p className="rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.78rem] font-semibold text-[var(--danger)]">{error}</p>}

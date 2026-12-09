@@ -98,6 +98,7 @@ export interface BoardSummary {
   dealer: Seat;
   vulnerability: Vulnerability;
   status: MatchState['boards'][number]['status'];
+  auction: AuctionCall[];
   contract: Contract | null;
   result: BoardResult | null;
 }

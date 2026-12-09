@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -13,21 +13,13 @@ import {
   Users,
   Zap
 } from 'lucide-react';
-import type { Card } from '../../engine/types';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from '../components/Avatar';
 import { CreateRoomModal } from '../components/CreateRoomModal';
-import { PlayingCard } from '../components/PlayingCard';
 import { RoomRow } from '../components/RoomRow';
 import { CountdownLine } from '../components/Timer';
 import { cn, scoringLabel } from '../lib';
-
-const spotlight: Card[] = [
-  { suit: 'S', rank: 14 },
-  { suit: 'H', rank: 13 },
-  { suit: 'D', rank: 12 }
-];
 
 const tips = [
   {
@@ -52,7 +44,6 @@ export function HomePage() {
   const navigate = useNavigate();
   const rooms = useApp((state) => state.rooms);
   const room = useApp((state) => state.room);
-  const displayName = useApp((state) => state.displayName);
   const profile = useApp((state) => state.profile);
   const friends = useApp((state) => state.friends);
   const joinRoom = useApp((state) => state.joinRoom);
@@ -103,92 +94,38 @@ export function HomePage() {
         </Link>
       )}
 
-      <section className="aurora-hero p-5 md:p-9">
-        <div className="relative grid items-center gap-8 md:grid-cols-[1.12fr_0.88fr]">
-          <div className="relative z-10">
-            <span className="eyebrow">
-              <Sparkles size={12} />
-              WJ Mini · Chicago · 3 bots
-            </span>
-            <h1 className="display-xl mt-4">
-              {t('Bridge, with a little', 'Brydż z odrobiną')}{' '}
-              <span className="italic text-[var(--accent)]">{t('aurora.', 'zorzy.')}</span>
-            </h1>
-            <p className="mt-4 max-w-xl text-[0.94rem] leading-relaxed muted">
-              {t(
-                'A complete contract bridge table that fits in your pocket. Play polished WJ Mini against Aurora’s bots, or open a private table and invite friends. Every bid and every card comes with a reason.',
-                'Kompletny stół brydżowy, który mieści się w kieszeni. Graj dopracowanym WJ Mini przeciw botom Aurory albo otwórz prywatny stół i zaproś znajomych. Każda odzywka i każda karta ma swoje uzasadnienie.'
-              )}
-            </p>
-            <div className="mt-6 flex flex-wrap items-center gap-2.5">
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => setSoloOpen(true)}>
-                <Spade size={18} />
-                {t('Play solo', 'Graj solo')}
-              </button>
-              <button type="button" className="btn btn-secondary btn-lg" onClick={() => setCreateOpen(true)}>
-                <Users size={17} />
-                {t('Open a table', 'Otwórz stół')}
-              </button>
-              <Link to="/tutorial" className="btn btn-ghost btn-lg">
-                <BookOpen size={17} />
-                {t('How to play', 'Jak grać')}
-              </Link>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.7rem] font-bold faint">
-              <span className="inline-flex items-center gap-1.5"><Zap size={13} className="text-[var(--gold)]" /> {t('No download', 'Bez instalacji')}</span>
-              <span className="inline-flex items-center gap-1.5"><Globe2 size={13} className="text-[var(--accent)]" /> EN / PL</span>
-              <span className="inline-flex items-center gap-1.5"><Smartphone size={13} /> {t('Mobile first', 'Najpierw mobile')}</span>
-              <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {t('Guest friendly', 'Gra bez konta')}</span>
-            </div>
+      <section className="hero-panel p-5 md:p-8">
+        <div className="max-w-3xl">
+          <span className="eyebrow">
+            <Sparkles size={12} />
+            WJ Mini · Chicago · 3 bots
+          </span>
+          <h1 className="display-xl mt-4">{t('Bridge.', 'Brydż.')}</h1>
+          <p className="mt-4 max-w-xl text-[0.94rem] leading-relaxed muted">
+            {t(
+              'A complete contract bridge table that fits in your pocket. Play polished WJ Mini against the bots, or open a private table and invite friends. Every bid and every card comes with a reason.',
+              'Kompletny stół brydżowy, który mieści się w kieszeni. Graj dopracowanym WJ Mini przeciw botom albo otwórz prywatny stół i zaproś znajomych. Każda odzywka i każda karta ma swoje uzasadnienie.'
+            )}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => setSoloOpen(true)}>
+              <Spade size={18} />
+              {t('Play solo', 'Graj solo')}
+            </button>
+            <button type="button" className="btn btn-secondary btn-lg" onClick={() => setCreateOpen(true)}>
+              <Users size={17} />
+              {t('Open a table', 'Otwórz stół')}
+            </button>
+            <Link to="/tutorial" className="btn btn-ghost btn-lg">
+              <BookOpen size={17} />
+              {t('How to play', 'Jak grać')}
+            </Link>
           </div>
-
-          <div className="relative mx-auto w-full max-w-[23rem] py-2">
-            <div className="hero-orbit">
-              <div className="absolute inset-[9%] rounded-full border border-[color-mix(in_srgb,var(--gold)_26%,transparent)]" />
-              <div className="absolute inset-[17%] rounded-full border border-dashed border-[color-mix(in_srgb,var(--ink)_12%,transparent)]" />
-              <div
-                className="absolute inset-[17%] rounded-full border border-[color-mix(in_srgb,var(--gold)_35%,transparent)]"
-                style={{
-                  background:
-                    'radial-gradient(circle at 50% 32%, #17725b 0%, #0b4c3e 52%, #063229 100%)',
-                  boxShadow: 'inset 0 18px 40px rgba(0,0,0,.32), 0 24px 60px rgba(4,30,24,.35)'
-                }}
-              >
-                <div className="absolute inset-0 grid place-items-center">
-                  <div className="relative h-24 w-20">
-                    {spotlight.map((card, index) => (
-                      <div
-                        key={`${card.suit}${card.rank}`}
-                        className="absolute left-1/2 top-1/2"
-                        style={{
-                          transform: `translate(-50%, -50%) rotate(${(index - 1) * 13}deg) translateY(${index === 1 ? -8 : 0}px)`,
-                          zIndex: index === 1 ? 3 : index
-                        }}
-                      >
-                        <PlayingCard card={card} style={{ '--card-w': '3.9rem' } as CSSProperties} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <span className="absolute bottom-[12%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[rgba(244,231,197,0.28)] bg-[rgba(3,30,24,0.55)] px-2.5 py-1 text-[0.56rem] font-black uppercase tracking-[0.18em] text-[#f4e7c5]">
-                  WJ Mini
-                </span>
-              </div>
-
-              {[
-                { name: displayName, seat: 'S', pos: 'bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2', bot: false },
-                { name: 'Aurora', seat: 'N', pos: 'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2', bot: true },
-                { name: 'Polaris', seat: 'W', pos: 'left-0 top-1/2 -translate-x-1/2 -translate-y-1/2', bot: true },
-                { name: 'Vega', seat: 'E', pos: 'right-0 top-1/2 translate-x-1/2 -translate-y-1/2', bot: true }
-              ].map((player) => (
-                <div key={player.seat} className={cn('absolute z-10 flex flex-col items-center gap-1', player.pos)}>
-                  <Avatar name={player.name} seed={player.seat} size="md" bot={player.bot} className="ring-2 ring-[var(--surface-solid)]" />
-                  <span className="rounded-full bg-[var(--surface-solid)] px-2 py-0.5 text-[0.6rem] font-extrabold shadow-sm">
-                    {player.name}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.7rem] font-bold faint">
+            <span className="inline-flex items-center gap-1.5"><Zap size={13} className="text-[var(--gold)]" /> {t('No download', 'Bez instalacji')}</span>
+            <span className="inline-flex items-center gap-1.5"><Globe2 size={13} className="text-[var(--accent)]" /> EN / PL</span>
+            <span className="inline-flex items-center gap-1.5"><Smartphone size={13} /> {t('Mobile first', 'Najpierw mobile')}</span>
+            <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {t('Guest friendly', 'Gra bez konta')}</span>
           </div>
         </div>
       </section>
@@ -235,7 +172,7 @@ export function HomePage() {
                 className="input font-mono !text-[0.95rem] font-bold uppercase tracking-[0.18em]"
                 value={code}
                 onChange={(event) => setCode(event.target.value.toUpperCase().slice(0, 8))}
-                placeholder="AURORA"
+                placeholder="TABLE"
                 aria-label={t('Room code', 'Kod pokoju')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void join();
@@ -328,7 +265,7 @@ export function HomePage() {
       </section>
 
       <footer className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[var(--line)] py-6 text-[0.68rem] faint sm:flex-row">
-        <span>© {new Date().getFullYear()} Aurora Bridge · WJ Mini by Sławomir Maciejewski</span>
+        <span>© {new Date().getFullYear()} Bridge · WJ Mini by Sławomir Maciejewski</span>
         <div className="flex items-center gap-4">
           <Link to="/tutorial" className="hover:text-[var(--ink)]">{t('Tutorial', 'Samouczek')}</Link>
           <Link to="/settings" className="hover:text-[var(--ink)]">{t('Settings', 'Ustawienia')}</Link>

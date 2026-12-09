@@ -31,15 +31,33 @@ export async function signIn(email: string, password: string): Promise<{ error?:
   return error ? { error: error.message } : {};
 }
 
+function emailRedirectTo(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return `${window.location.origin}/`;
+}
+
 export async function signUp(email: string, password: string, displayName: string): Promise<{ error?: string; needsConfirmation?: boolean }> {
   if (!client) return { error: 'Accounts are not configured on this server.' };
   const { data, error } = await client.auth.signUp({
     email,
     password,
-    options: { data: { display_name: displayName } }
+    options: {
+      data: { display_name: displayName },
+      emailRedirectTo: emailRedirectTo()
+    }
   });
   if (error) return { error: error.message };
   return { needsConfirmation: !data.session };
+}
+
+export async function resendConfirmation(email: string): Promise<{ error?: string }> {
+  if (!client) return { error: 'Accounts are not configured on this server.' };
+  const { error } = await client.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: emailRedirectTo() }
+  });
+  return error ? { error: error.message } : {};
 }
 
 export async function signOut(): Promise<void> {

@@ -1,16 +1,21 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Crown, Flag, RotateCcw, Trophy } from 'lucide-react';
+import { ChevronDown, Crown, Flag, ListOrdered, RotateCcw, Trophy } from 'lucide-react';
 import type { RoomView } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
-import { contractLabel, cn, scoringLabel, sideLabel } from '../lib';
+import { callLabel, contractLabel, cn, scoringLabel, sideLabel } from '../lib';
 
 export function MatchSummary({ room }: { room: RoomView }) {
   const navigate = useNavigate();
   const rematch = useApp((state) => state.rematch);
   const leaveRoom = useApp((state) => state.leaveRoom);
+  const [openBoard, setOpenBoard] = useState<number | null>(null);
   const { t } = useLang();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
   const isHost = room.hostKey === room.selfKey;
   const game = room.game;
   if (!game) return null;
@@ -19,7 +24,7 @@ export function MatchSummary({ room }: { room: RoomView }) {
 
   return (
     <div className="game-screen">
-      <section className="aurora-hero overflow-hidden p-5 md:p-8">
+      <section className="hero-panel overflow-hidden p-5 md:p-8">
         <div className="relative">
           <span className="eyebrow"><Trophy size={12} /> {t('Match complete', 'Mecz zakończony')}</span>
           <h1 className="display-lg mt-3">
@@ -74,21 +79,58 @@ export function MatchSummary({ room }: { room: RoomView }) {
           {boards.map((board) => {
             const result = board.result;
             const made = result?.made ?? false;
+            const open = openBoard === board.index;
             return (
-              <div key={board.index} className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3 last:border-0">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--surface-3)] text-[0.68rem] font-black">{board.boardNumber}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.78rem] font-extrabold">{contractLabel(board.contract)}</p>
-                  <p className="text-[0.64rem] faint">
-                    {result ? `${result.tricksTaken} ${t('tricks', 'lew')} · ${made ? t('made', 'wygrane') : t('down', 'wpadka')}` : t('Not played', 'Nierozegrane')}
-                  </p>
+              <div key={board.index} className="border-b border-[var(--line)] last:border-0">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--surface-3)] text-[0.68rem] font-black">{board.boardNumber}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.78rem] font-extrabold">{contractLabel(board.contract)}</p>
+                    <p className="text-[0.64rem] faint">
+                      {result ? `${result.tricksTaken} ${t('tricks', 'lew')} · ${made ? t('made', 'wygrane') : t('down', 'wpadka')}` : t('Not played', 'Nierozegrane')}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className={cn('font-display text-[1.05rem] font-semibold', result && (result.score >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger)]'))}>
+                      {result ? (result.score > 0 ? `+${result.score}` : result.score) : '—'}
+                    </p>
+                    <p className="text-[0.58rem] faint">{board.status === 'scored' ? t('scored', 'zaliczone') : ''}</p>
+                  </div>
+                  {board.auction.length > 0 && (
+                    <button
+                      type="button"
+                      className="text-[var(--faint)] transition hover:text-[var(--ink)]"
+                      onClick={() => setOpenBoard(open ? null : board.index)}
+                      aria-label={t('Full auction', 'Pełna licytacja')}
+                    >
+                      <ChevronDown size={16} className={cn('transition-transform', open && 'rotate-180')} />
+                    </button>
+                  )}
                 </div>
-                <div className="text-right">
-                  <p className={cn('font-display text-[1.05rem] font-semibold', result && (result.score >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger)]'))}>
-                    {result ? (result.score > 0 ? `+${result.score}` : result.score) : '—'}
-                  </p>
-                  <p className="text-[0.58rem] faint">{board.status === 'scored' ? t('scored', 'zaliczone') : ''}</p>
-                </div>
+                {open && board.auction.length > 0 && (
+                  <div className="px-4 pb-3">
+                    <div className="mb-1 flex items-center gap-1.5 text-[0.6rem] font-extrabold uppercase tracking-wider faint">
+                      <ListOrdered size={12} /> {t('Full auction', 'Pełna licytacja')} · {t('Dealer', 'Rozdaje')} {board.dealer}
+                    </div>
+                    <div className="auction-history">
+                      {board.auction.map((entry, index) => (
+                        <span
+                          key={`${entry.seat}-${index}`}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--surface-3)] px-1.5 py-0.5 text-[0.67rem] font-extrabold leading-none',
+                            entry.call.type === 'pass' && 'opacity-55',
+                            entry.alert && 'border-[color-mix(in_srgb,var(--gold)_55%,transparent)] bg-[color-mix(in_srgb,var(--gold)_8%,transparent)]'
+                          )}
+                          title={entry.explanation}
+                        >
+                          <span className="text-[0.52rem] font-black text-[var(--faint)]">{entry.seat}</span>
+                          {callLabel(entry.call)}
+                          {entry.alert && <span className="text-[var(--gold)]">!</span>}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

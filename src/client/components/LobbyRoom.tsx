@@ -181,7 +181,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
     const link = makeShareLink(room.code);
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Aurora Bridge', text: t(`Join my table ${room.code}`, `Dołącz do mojego stołu ${room.code}`), url: link });
+        await navigator.share({ title: 'Bridge', text: t(`Join my table ${room.code}`, `Dołącz do mojego stołu ${room.code}`), url: link });
         return;
       } catch {
         // Fall through to copy.

@@ -84,7 +84,7 @@ export function ProfilePage() {
 
   return (
     <div className="pt-6 md:pt-10">
-      <div className="aurora-hero p-5 md:p-7">
+      <div className="hero-panel p-5 md:p-7">
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
           <Avatar name={profile?.displayName ?? displayName} seed={profile?.avatarSeed ?? displayName} size="lg" className="ring-4 ring-[var(--surface-solid)]" />
           <div className="min-w-0 flex-1">

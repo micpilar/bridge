@@ -45,10 +45,20 @@ function NotFoundPage() {
 function AppRoutes() {
   const bootstrap = useApp((state) => state.bootstrap);
   const booted = useApp((state) => state.booted);
+  const notify = useApp((state) => state.notify);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (!window.location.hash) return;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (!params.get('error')) return;
+    const description = params.get('error_description')?.replace(/\+/g, ' ') ?? 'That sign-in link did not work. Please try again.';
+    notify(description, 'error');
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, [notify]);
 
   return (
     <>
@@ -57,7 +67,7 @@ function AppRoutes() {
         <div className="grid min-h-[70dvh] place-items-center">
           <div className="flex flex-col items-center gap-3">
             <div className="brand-mark h-12 w-12 animate-pulse" aria-hidden />
-            <p className="text-[0.74rem] font-bold faint">Aurora Bridge</p>
+            <p className="text-[0.74rem] font-bold faint">Bridge</p>
           </div>
         </div>
       ) : (

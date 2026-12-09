@@ -58,7 +58,7 @@ export function AppShell() {
 
   return (
     <div className="app-shell">
-      <header className={cn('topbar', scrolled && 'scrolled')}>
+      <header className={cn('topbar', isGame && 'room', scrolled && 'scrolled')}>
         <div className="topbar-inner">
           <Brand />
           <nav className="nav-links" aria-label="Main navigation">
