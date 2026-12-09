@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -49,7 +49,7 @@ import { useTheme } from '../theme';
 
 function RoleChip({ role }: { role?: string }) {
   if (!role) return null;
-  return <span className="rounded bg-[rgba(255,255,255,0.12)] px-1.5 py-0.5 text-[0.52rem] font-black uppercase tracking-wider">{role}</span>;
+  return <span className="role-chip rounded bg-[rgba(255,255,255,0.12)] px-1.5 py-0.5 text-[0.52rem] font-black uppercase tracking-wider">{role}</span>;
 }
 
 function SeatPod({
@@ -61,7 +61,8 @@ function SeatPod({
   dealer,
   vulnerable,
   align = 'left',
-  spectator
+  spectator,
+  won
 }: {
   seat: Seat;
   config: SeatConfig;
@@ -72,12 +73,13 @@ function SeatPod({
   vulnerable?: boolean;
   align?: 'left' | 'center' | 'right';
   spectator?: boolean;
+  won?: boolean;
 }) {
   const { t } = useLang();
   const bot = config.kind === 'bot';
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', align === 'center' ? 'items-center' : align === 'right' ? 'items-end' : 'items-start')}>
-      <div className={cn('seat-pod', active && 'turn', spectator && 'you')}>
+      <div className={cn('seat-pod', active && 'turn', won && 'won', spectator && 'you')}>
         <Avatar name={config.name || seat} seed={seat} size="sm" bot={bot} />
         <div className="min-w-0">
           <div className="flex items-center gap-1">
@@ -196,6 +198,8 @@ export function GameTable({ room }: { room: RoomView }) {
   const [selectedCall, setSelectedCall] = useState<number | null>(null);
   const [selected, setSelected] = useState<{ card: Card; asDummy: boolean } | null>(null);
   const [claimTricks, setClaimTricks] = useState(0);
+  const [trickReveal, setTrickReveal] = useState<{ count: number; winner: Seat; phase: 'hold' | 'collect' } | null>(null);
+  const lastTrickCount = useRef(0);
 
   const storeFriends = useApp((state) => state.friends);
   const game = room.game;
@@ -212,19 +216,41 @@ export function GameTable({ room }: { room: RoomView }) {
   const legalKeys = useMemo(() => new Set(legal.map(callKey)), [legal]);
   const auctionTurn = Boolean(!spectator && board?.status === 'auction' && auctionState && currentBidder(auctionState) === viewerSeat);
   const playTurn = Boolean(!spectator && play?.status === 'playing' && play.controllable);
-  const declared = play ? sideOf(play.declarer) : null;
-  const declarerTricks = play && declared ? play.tricksWon[declared] : 0;
+  const declarerSide = play ? sideOf(play.declarer) : null;
+  const defenderSide = declarerSide ? (declarerSide === 'NS' ? 'EW' : 'NS') : null;
+  const declarerTricks = play && declarerSide ? play.tricksWon[declarerSide] : 0;
+  const defenderTricks = play && defenderSide ? play.tricksWon[defenderSide] : 0;
   const target = play ? play.contract.level + 6 : 0;
+  const defenceTarget = play ? 14 - target : 0;
   const remaining = play ? Math.max(0, 13 - play.tricks.length) : 0;
+  const declarerNeeds = play ? Math.max(0, target - declarerTricks) : 0;
+  const defenceNeeds = play ? Math.max(0, defenceTarget - defenderTricks) : 0;
+  const contractMade = Boolean(play && declarerTricks >= target);
+  const contractDown = Boolean(
+    play && !contractMade && (defenderTricks >= defenceTarget || declarerTricks + remaining < target)
+  );
+  const viewerSide = spectator ? null : sideOf(viewerSeat);
+  const viewerIsDeclarer = Boolean(viewerSide && declarerSide && viewerSide === declarerSide);
+  // When a human dummy takes over a bot declarer, orient the table so the
+  // hand they are playing sits at the bottom. Otherwise the viewer's own
+  // seat is the anchor.
+  const tableAnchor: Seat = play?.playingDeclarerHand ? play.declarer : viewerSeat;
   const currentCalls = board?.auction ?? [];
-  const topSeat = nextSeatBy(viewerSeat, 2);
-  const leftSeat = nextSeatBy(viewerSeat, 1);
-  const rightSeat = nextSeatBy(viewerSeat, 3);
+  const topSeat = nextSeatBy(tableAnchor, 2);
+  const leftSeat = nextSeatBy(tableAnchor, 1);
+  const rightSeat = nextSeatBy(tableAnchor, 3);
   const bid = auctionState ? lastBid(auctionState) : null;
   const bidder = auctionState ? lastBidder(auctionState) : null;
   const lastTrick = play && play.tricks.length > 0 ? play.tricks[play.tricks.length - 1] : null;
-  const displayTrick = play && play.currentTrick.length > 0 ? play.currentTrick : lastTrick?.cards ?? [];
-  const displayIsLast = Boolean(play && play.currentTrick.length === 0 && lastTrick);
+  // Keep the completed trick on screen while it flies to the winner, even if
+  // the next leader has already played. The new trick appears right after.
+  const activeReveal = play && trickReveal?.count === play.tricks.length ? trickReveal : null;
+  const showLastTrick = Boolean(activeReveal && lastTrick);
+  const displayTrick = showLastTrick && lastTrick
+    ? lastTrick.cards
+    : play?.currentTrick ?? [];
+  const collectPhase = activeReveal?.phase === 'collect';
+  const displayIsLast = showLastTrick;
   const wjWasFallback = hint?.suggestions.some((suggestion) => suggestion.rule === 'natural-fallback');
 
   const onlineFriends = storeFriends.filter((friend) => friend.online);
@@ -241,19 +267,71 @@ export function GameTable({ room }: { room: RoomView }) {
     if (play && play.status === 'playing') setClaimTricks(Math.max(1, 13 - play.tricks.length));
   }, [play?.tricks.length, play?.status]);
 
-  // Once the auction ends, bring the player's hand into view so play can start
-  // without hunting for it. The table stays directly above.
+  // When a trick completes, let the fourth card land, then fly the whole
+  // trick toward the winner before clearing it from the table.
+  useLayoutEffect(() => {
+    if (!play) {
+      lastTrickCount.current = 0;
+      setTrickReveal(null);
+      return;
+    }
+    const count = play.tricks.length;
+    if (count > lastTrickCount.current) {
+      lastTrickCount.current = count;
+      const trick = play.tricks[count - 1];
+      if (!trick?.winner) return;
+      setTrickReveal({ count, winner: trick.winner, phase: 'hold' });
+      const collect = window.setTimeout(() => {
+        setTrickReveal((current) => (current?.count === count ? { ...current, phase: 'collect' } : current));
+      }, 520);
+      const clear = window.setTimeout(() => {
+        setTrickReveal((current) => (current?.count === count ? null : current));
+      }, 1120);
+      return () => {
+        window.clearTimeout(collect);
+        window.clearTimeout(clear);
+      };
+    }
+    if (count < lastTrickCount.current) {
+      lastTrickCount.current = count;
+      setTrickReveal(null);
+    }
+  }, [play?.tricks.length, board?.status]);
+
+  // Start each deal looking at the top of the table, where dummy is shown.
+  // The auction usually leaves the page scrolled down to the bidding box.
+  const playStarted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!board || board.status !== 'play' || !game) return;
+    const key = `${board.boardNumber}:start`;
+    if (playStarted.current === key) return;
+    playStarted.current = key;
+    const timer = window.setTimeout(() => {
+      document.querySelector('.table-shell')?.scrollIntoView({
+        block: 'start',
+        behavior: 'instant' as ScrollBehavior
+      });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [board?.boardNumber, board?.status]);
+
+  // Bring the hand that must act into view: dummy lives at the top of the
+  // table, while the bottom hand is used for the declarer/defender turns.
   const playScrolled = useRef<string | null>(null);
   useEffect(() => {
-    if (!board || board.status !== 'play') return;
-    const key = `${board.boardNumber}:play`;
+    if (!board || board.status !== 'play' || !play || !playTurn) return;
+    const key = `${board.boardNumber}:${play.currentPlayer}:${play.tricks.length}`;
     if (playScrolled.current === key) return;
     playScrolled.current = key;
     const timer = window.setTimeout(() => {
-      document.querySelector('.hand-bar')?.scrollIntoView({ block: 'end', behavior: 'instant' as ScrollBehavior });
-    }, 140);
+      const dummyTurn = play.currentPlayer === play.dummy;
+      document.querySelector(dummyTurn ? '.table-dummy' : '.hand-bar')?.scrollIntoView({
+        block: dummyTurn ? 'center' : 'end',
+        behavior: 'instant' as ScrollBehavior
+      });
+    }, 100);
     return () => window.clearTimeout(timer);
-  }, [board?.boardNumber, board?.status]);
+  }, [board?.boardNumber, board?.status, play?.currentPlayer, play?.tricks.length, playTurn]);
 
   if (!game || !board) {
     return (
@@ -270,13 +348,46 @@ export function GameTable({ room }: { room: RoomView }) {
       play?.legal.some((card) => card.suit === selected.card.suit && card.rank === selected.card.rank)
   );
   const hintKeys = new Set((hint?.cards ?? []).map((entry) => cardKey(entry.card)));
-  const dummyVisible = Boolean(play && (spectator || play.dummy !== viewerSeat));
   const dummyIsActive = Boolean(play && play.currentPlayer === play.dummy && playTurn);
-  const handIsActive = Boolean(play && playTurn && play.currentPlayer === viewerSeat);
   const myHand = sortCards(play?.myHand ?? board.myHand ?? []);
   const dummyHand = sortCards(play?.dummyHand ?? []);
+  const playingDeclarerHand = Boolean(play?.playingDeclarerHand);
+  const viewerIsDummy = Boolean(play && play.dummy === viewerSeat);
+  const mainHand = sortCards(playingDeclarerHand ? play?.declarerHand ?? [] : myHand);
+  const mainHandSeat: Seat = playingDeclarerHand && play ? play.declarer : viewerSeat;
+  const mainHandActive = Boolean(play && playTurn && play.currentPlayer === mainHandSeat);
+  const handIsActive = mainHandActive;
   const viewerConfig = room.seats[viewerSeat];
+  const mainHandConfig = room.seats[mainHandSeat];
   const myRole = spectator ? t('Spectator', 'Widz') : undefined;
+  const winningSeat = showLastTrick ? activeReveal?.winner ?? null : null;
+  const winnerPosition = winningSeat && play ? trickDirection(tableAnchor, winningSeat, play.dummy) : null;
+  const contractShort = play ? contractLabel(play.contract, false) : '';
+  const trickGoalText = (() => {
+    if (!play) return '';
+    if (spectator) {
+      if (contractMade) return t('Contract made.', 'Kontrakt wygrany.');
+      if (contractDown) return t('Contract down.', 'Kontrakt obłożony.');
+      return t(
+        `Declarer needs ${declarerNeeds} more; defence needs ${defenceNeeds} to set.`,
+        `Rozgrywający potrzebuje ${declarerNeeds}, obrona ${defenceNeeds} do obłożenia.`
+      );
+    }
+    if (viewerIsDeclarer) {
+      if (contractMade) return t('Contract made — play for overtricks.', 'Kontrakt wygrany — graj o nadróbki.');
+      if (contractDown) return t('Contract down.', 'Kontrakt obłożony.');
+      return t(
+        `You need ${declarerNeeds} more tricks to make ${contractShort}.`,
+        `Potrzebujesz ${declarerNeeds} lew, aby wygrać ${contractShort}.`
+      );
+    }
+    if (contractDown) return t('Contract down — take every undertrick.', 'Kontrakt obłożony — bierz każdą wpadkę.');
+    if (contractMade) return t('Contract made.', 'Kontrakt wygrany.');
+    return t(
+      `You need ${defenceNeeds} more tricks to set ${contractShort}.`,
+      `Potrzebujesz ${defenceNeeds} lew, aby obłożyć ${contractShort}.`
+    );
+  })();
 
   const roleFor = (seat: Seat): string | undefined => {
     if (play) {
@@ -302,7 +413,11 @@ export function GameTable({ room }: { room: RoomView }) {
     }
     if (play?.status === 'claim') return t('Claim on the table', 'Roszczenie na stole');
     if (play) {
-      if (playTurn) return play.currentPlayer === play.dummy ? t('Play dummy’s card', 'Zagraj kartę dziadka') : t('Your turn to play', 'Twoja kolej zagrania');
+      if (playTurn) {
+        if (play.currentPlayer === play.dummy) return t('Play dummy’s card', 'Zagraj kartę dziadka');
+        if (playingDeclarerHand) return t('Your turn — play partner’s hand', 'Twoja kolej — zagraj ręką partnera');
+        return t('Your turn to play', 'Twoja kolej zagrania');
+      }
       return t(`${room.seats[play.currentPlayer].name ?? play.currentPlayer} to play`, `${room.seats[play.currentPlayer].name ?? play.currentPlayer} zagrywa`);
     }
     return '';
@@ -311,6 +426,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const attemptPlay = async (card: Card, asDummy = false) => {
     if (!playTurn) return;
     if (asDummy && !dummyIsActive) return;
+    if (!asDummy && !mainHandActive) return;
     const isLegal = play?.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
     if (!isLegal) return;
     if (selected && selected.card.suit === card.suit && selected.card.rank === card.rank) {
@@ -411,8 +527,52 @@ export function GameTable({ room }: { room: RoomView }) {
               dealer={board.dealer === topSeat}
               vulnerable={isVulnerableFor(board.vulnerability, topSeat)}
               align="center"
+              won={winningSeat === topSeat}
             />
           </div>
+
+          {play && dummyHand.length > 0 && (
+            <div className="table-dummy">
+              <div className="table-dummy-head">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Eye size={12} />
+                  <span className="font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
+                  <span className="truncate opacity-65">{room.seats[play.dummy].name}</span>
+                  {play.dummy === viewerSeat && (
+                    <span className="rounded bg-[rgba(255,255,255,0.12)] px-1 py-0.5 text-[0.5rem] font-black uppercase tracking-wider">
+                      {t('Your hand', 'Twoja ręka')}
+                    </span>
+                  )}
+                </div>
+                <span className="shrink-0 text-[0.56rem] font-bold opacity-65">
+                  {play.currentPlayer === play.dummy
+                    ? play.controllable
+                      ? t('Your turn', 'Twoja kolej')
+                      : t('Dummy’s turn', 'Kolej dziadka')
+                    : t('Face up', 'Odkryta')}
+                </span>
+              </div>
+              <div className="hand dummy-hand">
+                {dummyHand.map((card, index) => {
+                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
+                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
+                  return (
+                    <PlayingCard
+                      key={cardKey(card)}
+                      card={card}
+                      index={index}
+                      playable={isLegal && dummyIsActive && !spectator}
+                      dimmed={dummyIsActive && !isLegal}
+                      inactive={!dummyIsActive}
+                      hinted={hintKeys.has(cardKey(card))}
+                      selected={isSelected}
+                      onClick={() => void attemptPlay(card, true)}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="table-mid">
             <div className="side-seat">
@@ -424,16 +584,34 @@ export function GameTable({ room }: { room: RoomView }) {
                 handCount={play?.handCounts[leftSeat] ?? 13}
                 dealer={board.dealer === leftSeat}
                 vulnerable={isVulnerableFor(board.vulnerability, leftSeat)}
+                won={winningSeat === leftSeat}
               />
             </div>
 
             <div className="trick-area">
               <div className="center-mat" />
-              {displayTrick.map((entry) => {
-                const pos = seatPosition(viewerSeat, entry.seat);
+              {displayTrick.map((entry, index) => {
+                const pos = seatPosition(tableAnchor, entry.seat);
+                const from = trickDirection(tableAnchor, entry.seat, play?.dummy);
+                const isNewest = !showLastTrick || index === displayTrick.length - 1;
+                const trickKey = showLastTrick ? `last-${play?.tricks.length}` : `live-${play?.tricks.length}`;
                 return (
-                  <div key={`${entry.seat}-${cardKey(entry.card)}`} className={cn('trick-slot', pos)}>
-                    <div className={cn(displayIsLast && 'opacity-60')}>
+                  <div
+                    key={`${trickKey}-${entry.seat}-${cardKey(entry.card)}`}
+                    className={cn('trick-slot', pos)}
+                  >
+                    <div
+                      className={cn(
+                        'trick-card-wrap',
+                        isNewest && 'trick-enter',
+                        collectPhase && 'trick-collect'
+                      )}
+                      style={{
+                        ...trickFlyVars('enter', from),
+                        ...(winnerPosition ? trickFlyVars('exit', winnerPosition) : {}),
+                        animationDelay: collectPhase ? `${index * 38}ms` : undefined
+                      }}
+                    >
                       <PlayingCard
                         card={entry.card}
                         className="trick-card"
@@ -451,7 +629,11 @@ export function GameTable({ room }: { room: RoomView }) {
                         {contractLabel(play.contract, false)}
                       </span>
                       <span className="contract-sub">
-                        {t('by', 'przez')} {play.declarer} · {t('needs', 'potrzeba')} {target}
+                        {t('by', 'przez')} {play.declarer} · {contractMade
+                          ? t('contract made', 'kontrakt wygrany')
+                          : contractDown
+                            ? t('contract down', 'kontrakt obłożony')
+                            : t(`${declarerNeeds} more to make`, `${declarerNeeds} do wygrania`)}
                       </span>
                       <div className="mt-1 w-24">
                         <div className="mb-1 flex items-center justify-between text-[0.55rem] font-black uppercase tracking-wider opacity-70">
@@ -467,8 +649,8 @@ export function GameTable({ room }: { room: RoomView }) {
                           ? board.status === 'scored'
                             ? t('Scored', 'Zaliczone')
                             : t('Play complete', 'Rozgrywka zakończona')
-                          : displayIsLast
-                            ? t('Last trick', 'Poprzednia lewa')
+                          : showLastTrick && winningSeat
+                            ? `${t('Won by', 'Lewa dla')} ${room.seats[winningSeat].name ?? winningSeat}`
                             : play.currentTrick.length === 0
                               ? `${play.currentPlayer} ${t('to lead', 'wychodzi')}`
                               : `${play.currentPlayer} ${t('to play', 'zagrywa')}`}
@@ -497,6 +679,7 @@ export function GameTable({ room }: { room: RoomView }) {
                 dealer={board.dealer === rightSeat}
                 vulnerable={isVulnerableFor(board.vulnerability, rightSeat)}
                 align="right"
+                won={winningSeat === rightSeat}
               />
             </div>
           </div>
@@ -669,49 +852,25 @@ export function GameTable({ room }: { room: RoomView }) {
 
       {board.status === 'play' && play && (
         <>
-          {dummyVisible && dummyHand.length > 0 && (
-            <section className="panel mt-3 p-2.5 md:p-3">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Eye size={13} className="text-[var(--accent)]" />
-                  <span className="text-[0.72rem] font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
-                  <span className="text-[0.62rem] faint">{room.seats[play.dummy].name}</span>
-                </div>
-                <span className="text-[0.6rem] faint">
-                  {play.currentPlayer === play.dummy
-                    ? play.controllable
-                      ? t('Your turn — play dummy’s card', 'Twoja kolej — zagraj kartę dziadka')
-                      : t('Declarer controls dummy', 'Dziadkiem gra rozgrywający')
-                    : t('Face up for the table', 'Odkryty dla stołu')}
-                </span>
-              </div>
-              <div className="hand fan dummy-hand">
-                {dummyHand.map((card, index) => {
-                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
-                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
-                  return (
-                    <PlayingCard
-                      key={cardKey(card)}
-                      card={card}
-                      index={index}
-                      playable={isLegal && dummyIsActive && !spectator}
-                      dimmed={dummyIsActive && !isLegal}
-                      inactive={!dummyIsActive}
-                      hinted={hintKeys.has(cardKey(card))}
-                      selected={isSelected}
-                      onClick={() => void attemptPlay(card, true)}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
           <section className="hand-bar mt-3">
             <div className="hand-bar-top">
               <div className="hand-owner">
-                <Avatar name={viewerConfig.name || viewerSeat} seed={viewerSeat} size="sm" bot={viewerConfig.kind === 'bot'} />
-                <span>{spectator ? t('Spectator', 'Widz') : t('Your hand', 'Twoja ręka')} · {myHand.length} {t('cards', 'kart')}</span>
+                <Avatar
+                  name={mainHandConfig.name || mainHandSeat}
+                  seed={mainHandSeat}
+                  size="sm"
+                  bot={mainHandConfig.kind === 'bot'}
+                />
+                <span>
+                  {spectator
+                    ? t('Spectator', 'Widz')
+                    : playingDeclarerHand
+                      ? t('Partner’s hand (you play it)', 'Ręka partnera (grasz nią)')
+                      : viewerIsDummy
+                        ? t('Dummy — partner plays it', 'Dziadek — gra partner')
+                        : t('Your hand', 'Twoja ręka')}
+                  {' · '}{mainHand.length} {t('cards', 'kart')}
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
                 {selected ? (
@@ -724,13 +883,34 @@ export function GameTable({ room }: { room: RoomView }) {
               </div>
             </div>
 
+            <div className="trick-meter" aria-live="polite">
+              <div className="trick-meter-copy">
+                <span>{trickGoalText}</span>
+                <span className="trick-meter-remaining">{remaining} {t('left', 'poz.')}</span>
+              </div>
+              <div className="trick-meter-sides">
+                <div className={cn('trick-meter-side', viewerIsDeclarer && 'mine')}>
+                  <span>{t('Declarer', 'Rozgrywający')}</span>
+                  <b>{declarerTricks}<span>/{target}</span></b>
+                </div>
+                <div className={cn('trick-meter-side', viewerSide && !viewerIsDeclarer && 'mine')}>
+                  <span>{t('Defence', 'Obrona')}</span>
+                  <b>{defenderTricks}<span>/{defenceTarget}</span></b>
+                </div>
+              </div>
+            </div>
+
             {spectator ? (
               <p className="px-2 py-4 text-center text-[0.75rem] faint">
                 {t('You are watching this deal. Dummy’s hand is visible above; all hands are revealed when it is scored.', 'Oglądasz to rozdanie. Ręka dziadka jest widoczna powyżej; wszystkie ręce odkrywane są po zaliczeniu.')}
               </p>
+            ) : viewerIsDummy && !playingDeclarerHand ? (
+              <p className="px-2 py-4 text-center text-[0.75rem] faint">
+                {t('You are dummy. Your cards are face up above and your partner plays them.', 'Jesteś dziadkiem. Twoje karty są odkryte powyżej, a gra nimi partner.')}
+              </p>
             ) : (
               <div className="hand fan">
-                {myHand.map((card, index) => {
+                {mainHand.map((card, index) => {
                   const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
                   const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
                   return (
@@ -738,9 +918,9 @@ export function GameTable({ room }: { room: RoomView }) {
                       key={cardKey(card)}
                       card={card}
                       index={index}
-                      playable={isLegal && handIsActive}
-                      dimmed={handIsActive && !isLegal}
-                      inactive={!handIsActive}
+                      playable={isLegal && mainHandActive}
+                      dimmed={mainHandActive && !isLegal}
+                      inactive={!mainHandActive}
                       hinted={hintKeys.has(cardKey(card))}
                       selected={isSelected}
                       onClick={() => void attemptPlay(card, false)}
@@ -998,6 +1178,27 @@ export function GameTable({ room }: { room: RoomView }) {
 
 function nextSeatBy(seat: Seat, offset: number): Seat {
   return SEATS[(SEATS.indexOf(seat) + offset + 4) % 4]!;
+}
+
+type TableDirection = 'top' | 'bottom' | 'left' | 'right';
+
+function trickDirection(anchor: Seat, seat: Seat, dummy?: Seat | null): TableDirection {
+  return dummy && seat === dummy ? 'top' : seatPosition(anchor, seat);
+}
+
+function trickFlyVars(kind: 'enter' | 'exit', direction: TableDirection): CSSProperties {
+  const vertical = kind === 'enter' ? 3.6 : 5.2;
+  const horizontal = kind === 'enter' ? 5.2 : 7.2;
+  switch (direction) {
+    case 'top':
+      return { [`--${kind}-x`]: '0rem', [`--${kind}-y`]: `-${vertical}rem` } as CSSProperties;
+    case 'bottom':
+      return { [`--${kind}-x`]: '0rem', [`--${kind}-y`]: `${vertical}rem` } as CSSProperties;
+    case 'left':
+      return { [`--${kind}-x`]: `-${horizontal}rem`, [`--${kind}-y`]: '0rem' } as CSSProperties;
+    case 'right':
+      return { [`--${kind}-x`]: `${horizontal}rem`, [`--${kind}-y`]: '0rem' } as CSSProperties;
+  }
 }
 
 function callKey(call: Call): string {

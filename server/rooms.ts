@@ -5,6 +5,7 @@ import type {
   Call,
   Card,
   MatchState,
+  PlayState,
   ScoringMode,
   Seat,
   Side
@@ -27,6 +28,7 @@ import { chooseBid, suggestBids } from '../src/wj/system';
 import { chooseCard } from '../src/bots/play';
 import { hintCards } from '../src/bots/hints';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
+import { controllerForSeat } from '../src/shared/controller';
 import type {
   BoardView,
   ChatMessage,
@@ -215,7 +217,26 @@ export class RoomManager {
       .map((room) => this.summarize(room));
   }
 
-  private buildBoardView(match: MatchState, viewerSeat: Seat | null): BoardView | null {
+  /**
+   * The seat whose player actually chooses the card. Normally the declarer
+   * plays dummy. When a human is dummy opposite a bot declarer, the human
+   * takes over the declaring side so a solo game never leaves them waiting
+   * for a bot to play both hands.
+   */
+  private controllerFor(room: Room, play: PlayState, seat: Seat): Seat {
+    return controllerForSeat(room.seats, play, seat);
+  }
+
+  private viewerPlaysDeclarerHand(room: Room, play: PlayState, viewerSeat: Seat | null): boolean {
+    return Boolean(
+      viewerSeat &&
+        viewerSeat === play.dummy &&
+        room.seats[play.declarer].kind === 'bot' &&
+        room.seats[play.dummy].kind === 'human'
+    );
+  }
+
+  private buildBoardView(match: MatchState, viewerSeat: Seat | null, room: Room): BoardView | null {
     const board = currentBoard(match);
     if (!board) return null;
     const contract = board.play?.contract ?? null;
@@ -225,9 +246,15 @@ export class RoomManager {
         : [];
     const dummySeat = board.play?.dummy ?? null;
     const dummyHand = dummySeat ? [...(board.play?.hands[dummySeat] ?? [])] : [];
-    const acting = board.play?.currentPlayer ?? null;
-    const controller =
-      board.play && acting === board.play.dummy ? board.play.declarer : acting;
+    const playingDeclarerHand = board.play
+      ? this.viewerPlaysDeclarerHand(room, board.play, viewerSeat)
+      : false;
+    const declarerHand = playingDeclarerHand && board.play
+      ? [...(board.play.hands[board.play.declarer] ?? [])]
+      : [];
+    const controller = board.play && viewerSeat
+      ? this.controllerFor(room, board.play, board.play.currentPlayer)
+      : null;
     const controllable = Boolean(viewerSeat && controller === viewerSeat);
     const legal = board.play && controllable && board.play.status === 'playing'
       ? legalCards(board.play, board.play.currentPlayer)
@@ -260,7 +287,11 @@ export class RoomManager {
             },
             myHand: viewerSeat ? [...(board.play.hands[viewerSeat] ?? [])] : [],
             dummyHand,
-            canControlDummy: viewerSeat === board.play.declarer || viewerSeat === board.play.dummy,
+            declarerHand,
+            playingDeclarerHand,
+            canControlDummy: Boolean(
+              viewerSeat && this.controllerFor(room, board.play, board.play.dummy) === viewerSeat
+            ),
             controllable,
             legal
           }
@@ -280,13 +311,13 @@ export class RoomManager {
     };
   }
 
-  private buildGameView(match: MatchState, viewerSeat: Seat | null): GameView {
+  private buildGameView(match: MatchState, viewerSeat: Seat | null, room: Room): GameView {
     return {
       matchId: match.id,
       mode: match.mode,
       status: match.status,
       currentBoardIndex: match.currentBoardIndex,
-      board: this.buildBoardView(match, viewerSeat),
+      board: this.buildBoardView(match, viewerSeat, room),
       scores: match.scores,
       legs: match.legs,
       games: match.games,
@@ -336,7 +367,7 @@ export class RoomManager {
       seats: this.sanitizedSeats(room),
       spectators: room.spectators.size,
       chat: room.chat.slice(-60),
-      game: room.match ? this.buildGameView(room.match, seat) : null,
+      game: room.match ? this.buildGameView(room.match, seat, room) : null,
       yourSeat: member?.spectator ? 'spectator' : seat,
       selfKey: socket.data.playerKey,
       auctionDeadline: room.auctionDeadline,
@@ -741,7 +772,7 @@ export class RoomManager {
   playCard(
     socket: TypedSocket,
     card: Card,
-    asDummy = false
+    _asDummy = false
   ): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
@@ -751,12 +782,8 @@ export class RoomManager {
     if (!board?.play || board.play.status !== 'playing') return { ok: false, error: 'Play is not active.' };
     const play = board.play;
     const actingSeat = play.currentPlayer;
-    const isDummyTurn = actingSeat === play.dummy;
-    if (isDummyTurn) {
-      if (!(seat === play.declarer || (asDummy && seat === play.dummy))) {
-        return { ok: false, error: 'Only the declarer plays dummy’s cards.' };
-      }
-    } else if (seat !== actingSeat) {
+    const controller = this.controllerFor(room, play, actingSeat);
+    if (seat !== controller) {
       return { ok: false, error: 'It is not your turn.' };
     }
     if (!play.hands[actingSeat].some((c) => c.suit === card.suit && c.rank === card.rank)) {
@@ -781,9 +808,7 @@ export class RoomManager {
     const board = currentBoard(room.match);
     if (!board?.play) return { ok: false, error: 'Play is not active.' };
     const play = board.play;
-    if (play.currentPlayer === play.dummy) {
-      if (seat !== play.declarer) return { ok: false, error: 'Only the declarer may claim for the declaring side.' };
-    } else if (seat !== play.currentPlayer) {
+    if (seat !== this.controllerFor(room, play, play.currentPlayer)) {
       return { ok: false, error: 'You can claim only on your turn.' };
     }
     const remaining = 13 - play.tricks.length;
@@ -852,12 +877,8 @@ export class RoomManager {
     }
     if (board.status === 'play' && board.play) {
       const play = board.play;
-      const controlled = seat === play.dummy ? play.declarer : seat;
-      if (play.currentPlayer !== seat && play.currentPlayer !== play.dummy) {
+      if (seat !== this.controllerFor(room, play, play.currentPlayer)) {
         return { suggestions: [], message: 'Wait for your turn.' };
-      }
-      if (play.currentPlayer === play.dummy && controlled !== play.declarer) {
-        return { suggestions: [], message: 'Dummy is controlled by the declarer.' };
       }
       const cards = hintCards(play, play.currentPlayer, 'expert');
       return {
@@ -970,7 +991,7 @@ export class RoomManager {
       const play = board.play;
       if (play.status !== 'playing') return;
       const acting = play.currentPlayer;
-      const controller = acting === play.dummy ? play.declarer : acting;
+      const controller = this.controllerFor(room, play, acting);
       const controllerConfig = room.seats[controller];
       const botTurn = controllerConfig.kind === 'bot';
       if (botTurn) {
@@ -1019,7 +1040,7 @@ export class RoomManager {
     if (!board?.play || board.play.status !== 'playing') return;
     const play = board.play;
     const seat = play.currentPlayer;
-    const controller = seat === play.dummy ? play.declarer : seat;
+    const controller = this.controllerFor(room, play, seat);
     const controllerLevel =
       room.seats[controller].kind === 'bot'
         ? room.seats[controller].level ?? room.botLevel

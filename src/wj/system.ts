@@ -56,8 +56,11 @@ export function suggestBids(ctx: BidContext): BidSuggestion[] {
 
   const their = opponentSuit(analysis);
   let candidates: BidSuggestion[] = [];
+  const noBidsYet = !analysis.calls.some((entry) => entry.call.type === 'bid');
 
-  if (analysis.calls.length === 0) {
+  if (noBidsYet) {
+    // A run of passes does not turn the auction competitive. Every seat
+    // still evaluates its normal opening, including the fourth hand.
     candidates = openingSuggestions(ctx, analysis);
   } else if (analysis.ourCalls.length === 0) {
     // Partner's takeout double asks us to choose a suit.

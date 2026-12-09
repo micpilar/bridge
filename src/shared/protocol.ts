@@ -72,6 +72,10 @@ export interface PlayView {
   handCounts: Record<Seat, number>;
   myHand: Card[];
   dummyHand: Card[];
+  /** The declarer's hand, sent only to a human dummy who plays the bot declarer's cards. */
+  declarerHand: Card[];
+  /** True when the viewer is dummy and controls the declaring side instead of a bot. */
+  playingDeclarerHand: boolean;
   canControlDummy: boolean;
   controllable: boolean;
   legal: Card[];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, Seat, Suit } from '../src/engine/types';
 import { SEATS } from '../src/engine/types';
-import { applyCall, auctionComplete, createAuction, isCallLegal, parseCall } from '../src/engine/auction';
+import { applyCall, auctionComplete, createAuction, currentBidder, isCallLegal, parseCall } from '../src/engine/auction';
 import { dealHands, type Rng } from '../src/engine/cards';
 import { suggestBids, chooseBid } from '../src/wj/system';
 
@@ -100,6 +100,45 @@ describe('WJ opening chart', () => {
     const cards = hand({ S: '432', H: '432', D: '432', C: 'J432' });
     const suggestion = topCall({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
     expect(suggestion.call).toEqual({ type: 'pass' });
+  });
+});
+
+describe('WJ passed-hand openings', () => {
+  const cards = hand({ S: 'AKQJ', H: 'AKQ', D: 'A32', C: '432' });
+
+  it('opens in second seat after a pass', () => {
+    const suggestion = topCall({ hand: cards, auction: auctionOf(['P']), seat: 'E', difficulty: 'club' });
+    expect(suggestion.call.type).toBe('bid');
+  });
+
+  it('opens in third seat after two passes', () => {
+    const suggestion = topCall({ hand: cards, auction: auctionOf(['P', 'P']), seat: 'S', difficulty: 'club' });
+    expect(suggestion.call.type).toBe('bid');
+  });
+
+  it('opens in fourth seat after three passes', () => {
+    const suggestion = topCall({ hand: cards, auction: auctionOf(['P', 'P', 'P']), seat: 'W', difficulty: 'club' });
+    expect(suggestion.call.type).toBe('bid');
+  });
+
+  it('does not pass out every deal when the dealer passes', () => {
+    const rng = seededRng(12345);
+    let contracts = 0;
+    for (let dealIndex = 0; dealIndex < 40; dealIndex++) {
+      const hands = dealHands(rng);
+      let auction = createAuction('N', 'none');
+      let guard = 0;
+      while (!auctionComplete(auction) && guard < 40) {
+        const seat = currentBidder(auction);
+        const call = seat === 'N'
+          ? parseCall('P')
+          : chooseBid({ hand: hands[seat], auction, seat, difficulty: 'club', rng }).call;
+        auction = applyCall(auction, call);
+        guard++;
+      }
+      if (auction.calls.some((entry) => entry.call.type === 'bid')) contracts++;
+    }
+    expect(contracts).toBeGreaterThan(10);
   });
 });
 
