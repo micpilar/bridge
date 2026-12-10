@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crown, Loader2, Medal, Trophy, UserPlus } from 'lucide-react';
+import { Crown, Loader2, Medal, Trophy } from 'lucide-react';
 import type { LeaderboardEntry, Profile } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
@@ -10,9 +10,7 @@ import { Link } from 'react-router-dom';
 export function LeaderboardPage() {
   const config = useApp((state) => state.config);
   const profile = useApp((state) => state.profile);
-  const token = useApp((state) => state.token);
   const { t, lang } = useLang();
-  const [scope, setScope] = useState<'global' | 'friends'>('global');
   const [period, setPeriod] = useState<'all' | '30d'>('all');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,8 +21,8 @@ export function LeaderboardPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const url = `/api/leaderboard?scope=${scope}&period=${period}`;
-    fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+    const url = `/api/leaderboard?period=${period}`;
+    fetch(url)
       .then(async (response) => {
         const data = (await response.json()) as { entries?: LeaderboardEntry[]; error?: string };
         if (!response.ok) throw new Error(data.error ?? 'Could not load the leaderboard.');
@@ -39,7 +37,7 @@ export function LeaderboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [scope, period, token]);
+  }, [period]);
 
   if (!config?.accountsEnabled) {
     return (
@@ -74,27 +72,16 @@ export function LeaderboardPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="segmented">
-            <button type="button" className={cn(scope === 'global' && 'active')} onClick={() => setScope('global')}>{t('Global', 'Globalny')}</button>
-            <button type="button" className={cn(scope === 'friends' && 'active')} onClick={() => setScope('friends')}>{t('Friends', 'Znajomi')}</button>
-          </div>
-          <div className="segmented">
             <button type="button" className={cn(period === 'all' && 'active')} onClick={() => setPeriod('all')}>{t('All time', 'Wszech czasów')}</button>
             <button type="button" className={cn(period === '30d' && 'active')} onClick={() => setPeriod('30d')}>{t('30 days', '30 dni')}</button>
           </div>
         </div>
       </div>
 
-      {scope === 'friends' && !profile && (
-        <div className="panel mt-4 flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
-          <p className="text-[0.82rem] muted">{t('Sign in to compare ratings with your friends.', 'Zaloguj się, aby porównać rankingi ze znajomymi.')}</p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAuthDialog('signin')}>{t('Sign in', 'Zaloguj się')}</button>
-        </div>
-      )}
-
       <div className="panel mt-5 overflow-hidden">
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-3">
           <Trophy size={16} className="text-[var(--gold)]" />
-          <span className="text-[0.78rem] font-extrabold">{scope === 'global' ? t('Top players', 'Najlepsi gracze') : t('Among friends', 'Wśród znajomych')}</span>
+          <span className="text-[0.78rem] font-extrabold">{t('Top players', 'Najlepsi gracze')}</span>
           <span className="ml-auto text-[0.66rem] faint">{period === 'all' ? t('All time', 'Wszech czasów') : t('Last 30 days', 'Ostatnie 30 dni')}</span>
         </div>
         {loading ? (
@@ -103,9 +90,9 @@ export function LeaderboardPage() {
           <div className="empty-state"><p>{error}</p></div>
         ) : entries.length === 0 ? (
           <div className="empty-state">
-            <UserPlus size={26} />
+            <Trophy size={26} />
             <p className="font-extrabold text-[var(--ink)]">{t('No rated matches yet.', 'Nie ma jeszcze meczów rankingowych.')}</p>
-            <p className="max-w-sm text-[0.76rem]">{t('Gather four signed-in friends and play a Chicago match to put the first name on the board.', 'Zbierz czterech zalogowanych znajomych i rozegraj mecz Chicago, aby wpisać pierwsze nazwisko na tablicę.')}</p>
+            <p className="max-w-sm text-[0.76rem]">{t('Gather four signed-in players and play a Chicago match to put the first name on the board.', 'Zbierz czterech zalogowanych graczy i rozegraj mecz Chicago, aby wpisać pierwsze nazwisko na tablicę.')}</p>
           </div>
         ) : (
           <div>
@@ -119,7 +106,10 @@ export function LeaderboardPage() {
                   <Avatar name={entry.displayName} seed={entry.id} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.82rem] font-extrabold">{entry.displayName}{isMe ? ` · ${t('you', 'Ty')}` : ''}</p>
-                    <p className="text-[0.65rem] faint">@{entry.username} · {entry.gamesRated} {t('rated games', 'meczów rankingowych')}</p>
+                    <p className="text-[0.65rem] faint">
+                      @{entry.username} · {entry.gamesRated}{' '}
+                      {entry.gamesRated === 1 ? t('rated game', 'mecz rankingowy') : t('rated games', 'meczów rankingowych')}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="font-display text-[1.15rem] font-semibold leading-none">{formatNumber(entry.rating, lang)}</p>

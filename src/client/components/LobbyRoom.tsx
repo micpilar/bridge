@@ -154,8 +154,9 @@ export function LobbyRoom({ room }: { room: RoomView }) {
   const configureSeat = useApp((state) => state.configureSeat);
   const startRoom = useApp((state) => state.startRoom);
   const leaveRoom = useApp((state) => state.leaveRoom);
-  const friends = useApp((state) => state.friends);
-  const inviteFriend = useApp((state) => state.inviteFriend);
+  const players = useApp((state) => state.players);
+  const profile = useApp((state) => state.profile);
+  const invitePlayer = useApp((state) => state.invitePlayer);
   const notify = useApp((state) => state.notify);
   const { t, lang } = useLang();
   const [starting, setStarting] = useState(false);
@@ -165,7 +166,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
   const humanOpen = SEATS.some((seat) => room.seats[seat].kind === 'human' && !room.seats[seat].name);
   const emptySeat = SEATS.some((seat) => room.seats[seat].kind === 'empty');
   const canStart = !humanOpen && !emptySeat;
-  const onlineFriends = friends.filter((friend) => friend.online);
+  const onlinePlayers = players.filter((player) => player.online && player.id !== profile?.id && player.inRoom !== room.code);
 
   const copyLink = async () => {
     const link = makeShareLink(room.code);
@@ -315,19 +316,19 @@ export function LobbyRoom({ room }: { room: RoomView }) {
           <span className="chip"><Users size={11} /> {room.spectators}</span>
         </div>
         <ChatPanel room={room} className="min-h-0 flex-1" />
-        {onlineFriends.length > 0 && (
+        {profile && onlinePlayers.length > 0 && (
           <div className="border-t border-[var(--line)] p-3">
-            <p className="section-label mb-2">{t('Invite online friends', 'Zaproś znajomych online')}</p>
+            <p className="section-label mb-2">{t('Invite online players', 'Zaproś graczy online')}</p>
             <div className="flex flex-wrap gap-1.5">
-              {onlineFriends.slice(0, 4).map((friend) => (
+              {onlinePlayers.slice(0, 4).map((player) => (
                 <button
-                  key={friend.id}
+                  key={player.id}
                   type="button"
                   className="chip hover:border-[var(--accent)]"
-                  onClick={() => void inviteFriend(friend.id, room.code)}
+                  onClick={() => void invitePlayer(player.id, room.code)}
                 >
-                  <Avatar name={friend.displayName} seed={friend.id} size="sm" className="!h-5 !w-5 !text-[0.55rem]" />
-                  {friend.displayName}
+                  <Avatar name={player.displayName} seed={player.avatarSeed} size="sm" className="!h-5 !w-5 !text-[0.55rem]" />
+                  {player.displayName}
                 </button>
               ))}
             </div>

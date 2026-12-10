@@ -1,6 +1,6 @@
 # Bridge
 
-A complete, mobile-first contract bridge table with **WJ Mini**, three levels of bots, public and private multiplayer rooms, bidding and card-play coaching, English/Polish UI, dark mode, friends, spectators, chat, Elo ratings, and achievements.
+A complete, mobile-first contract bridge table with **WJ Mini**, three levels of bots, public and private multiplayer rooms, bidding and card-play coaching, English/Polish UI, dark mode, a public player directory, spectators, chat, Elo ratings, and achievements.
 
 **Play:** [https://micpilar-bridge.onrender.com](https://micpilar-bridge.onrender.com)
 
@@ -13,10 +13,10 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Full contract bridge** — 13 tricks, dummy, declarer and defender play, vulnerable scoring, doubled contracts, claims and concessions.
 - **WJ Mini** — the Polish club mini chart implemented across opening bids, responses, rebids, responder logic, competitive auctions, and slam tools. Sequences that the chart does not define fall back to sound natural bridge and are labelled as a natural fallback.
 - **Solo against three bots** — Friendly, Club, or Expert. The Expert bot uses Monte Carlo simulation for card play.
-- **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live presence, spectators, chat, and emotes.
+- **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live public presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
-- **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, friends, and invitations. Guest play works without any keys.
+- **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, a public player directory, and direct invitations. Guest play works without any keys.
 - **Polish / English** interface and warm parchment / midnight themes.
 - **Installable PWA** with large touch targets and a seat-rotated table built for one thumb.
 
@@ -45,7 +45,7 @@ The 2NT continuation chart lists 4♣ twice, once as Gerber and once as diamonds
 - React 19, TypeScript, Vite, Tailwind CSS, Framer Motion, Zustand
 - Fastify, Socket.IO, authoritative in-memory rooms
 - Shared engine, WJ Mini evaluator, bot AI, and hints between client and server
-- Supabase (optional) for auth, profiles, friends, Elo, history, and achievements
+- Supabase (optional) for auth, public profiles, Elo, history, and achievements
 - Vitest for engine and system tests
 
 The server is authoritative for every auction call, card, score, and redacted view. Solo play is a real server room with three bots, so reconnects and shared room codes behave exactly like multiplayer.
@@ -78,19 +78,19 @@ Open `http://localhost:7860`.
 | `SUPABASE_ANON_KEY` | Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret/service-role key, server only |
 
-Without the three Supabase values, accounts and social features are disabled; everything else still works. The service-role key must never be exposed to the browser. `/api/config` intentionally returns only the URL and publishable key.
+Without the three Supabase values, accounts and the public player directory are disabled; everything else still works. The service-role key must never be exposed to the browser. `/api/config` intentionally returns only the URL and publishable key.
 
 ## Supabase setup (optional)
 
 1. Create a Supabase project.
-2. Run `supabase/schema.sql` in the SQL editor. It creates profiles, friendships, games, and achievements, enables RLS, and grants the server role access.
+2. Run `supabase/schema.sql` in the SQL editor. It creates public profiles, games, and achievements, enables RLS, and grants the server role access. It also drops the legacy `friendships` table; the friends system has been replaced by a public player directory.
 3. Enable **Email** auth. New accounts use a username and password, so no confirmation email or SMTP setup is required. The server creates a confirmed Supabase user behind a synthetic internal address and stores the username in the profile. Existing email/password accounts can still sign in with their email.
 4. Put the project URL, publishable key, and secret key into `.env` (or the hosting provider's secrets).
 5. Restart the server. `/api/health` reports `"accounts": true`.
 
 If you later add email recovery, configure **Auth → URL Configuration** with the deployed origin and add custom SMTP. The current app has no email-recovery flow.
 
-The client signs in directly with Supabase Auth. Account creation and all profile, friend, rating, and history writes go through the Fastify server with the service-role key.
+The client signs in directly with Supabase Auth. Account creation and all profile, rating, and history writes go through the Fastify server with the service-role key. The public player directory is read through `/api/players`, so the browser never queries other players' profile rows directly.
 
 ## Deploying to Render
 
@@ -101,7 +101,7 @@ The repository includes [`render.yaml`](render.yaml) for a free Render Blueprint
 3. Approve the Blueprint. Render installs dependencies, builds the client and server, and starts `node dist/server/index.js`.
 4. The health check is `/api/health`; the public URL is shown on the service page.
 
-The free instance sleeps after 15 minutes without HTTP or WebSocket traffic. The next request takes a few seconds to wake it. The disk is ephemeral, so a restart clears in-memory rooms and live tables; accounts, ratings, friends, and match history remain in Supabase.
+The free instance sleeps after 15 minutes without HTTP or WebSocket traffic. The next request takes a few seconds to wake it. The disk is ephemeral, so a restart clears in-memory rooms and live tables; accounts, ratings, and match history remain in Supabase.
 
 The included `Dockerfile` still works for any Docker host. It builds the client and server and listens on port `7860`:
 

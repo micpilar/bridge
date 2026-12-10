@@ -29,12 +29,14 @@ import { chooseCard } from '../src/bots/play';
 import { hintCards } from '../src/bots/hints';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
 import { controllerForSeat } from '../src/shared/controller';
+import { sortPublicPlayers } from '../src/shared/players';
 import type {
   BoardView,
   ChatMessage,
   ClientToServerEvents,
   GameView,
   HintView,
+  PlayerEntry,
   RoomSummary,
   RoomView,
   RoomVisibility,
@@ -48,9 +50,9 @@ import {
   applyEloUpdates,
   awardAchievements,
   ensureProfile,
-  friendList,
   gameHistory,
   getProfile,
+  publicProfiles,
   recordGameHistory,
   supabaseConfigured
 } from './supabase';
@@ -166,7 +168,7 @@ export class RoomManager {
   private rooms = new Map<string, Room>();
   private io: TypedServer;
   private presence = new Map<string, Set<string>>();
-  private nameOfPresence = new Map<string, string>();
+  private presenceRevision = 0;
 
   constructor(io: TypedServer) {
     this.io = io;
@@ -480,6 +482,7 @@ export class RoomManager {
     this.systemChat(room, `${socket.data.displayName} opened the table.`, `${socket.data.displayName} otwiera stół.`);
     this.broadcast(room);
     this.sendLobbyList();
+    void this.broadcastPresence();
 
     if (payload.solo) {
       const started = this.startRoom(room, socket);
@@ -544,6 +547,7 @@ export class RoomManager {
     );
     this.broadcast(room);
     this.sendLobbyList();
+    void this.broadcastPresence();
     return { ok: true, code };
   }
 
@@ -595,6 +599,7 @@ export class RoomManager {
         this.destroyRoom(room);
         socket.emit('room:left');
         this.sendLobbyList();
+        void this.broadcastPresence();
         return;
       }
     } else {
@@ -603,6 +608,7 @@ export class RoomManager {
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
     this.sendLobbyList();
+    void this.broadcastPresence();
     socket.emit('room:left');
   }
 
@@ -650,6 +656,8 @@ export class RoomManager {
         if (SEATS.every((s) => !room.seats[s].playerKey || room.seats[s].kind !== 'human')) {
           this.destroyRoom(room);
           this.sendLobbyList();
+          socket.data.roomCode = undefined;
+          this.unregisterPresence(socket);
           return;
         }
       } else {
@@ -1244,6 +1252,7 @@ export class RoomManager {
       }
     }
     this.broadcast(room);
+    void this.broadcastPresence();
   }
 
   private async awardCasualAchievements(room: Room): Promise<void> {
@@ -1298,8 +1307,7 @@ export class RoomManager {
       this.presence.set(accountId, sockets);
     }
     sockets.add(socket.id);
-    this.nameOfPresence.set(accountId, socket.data.displayName);
-    void this.broadcastPresence(accountId);
+    void this.broadcastPresence();
   }
 
   private unregisterPresence(socket: TypedSocket): void {
@@ -1309,49 +1317,60 @@ export class RoomManager {
     if (!sockets) return;
     sockets.delete(socket.id);
     if (sockets.size === 0) this.presence.delete(accountId);
-    void this.broadcastPresence(accountId);
+    void this.broadcastPresence();
   }
 
-  private async broadcastPresence(accountId: string): Promise<void> {
-    if (!supabaseConfigured) return;
-    const friends = await friendList(accountId);
-    const enriched = friends.map((friend) => ({
-      ...friend,
-      online: this.presence.has(friend.id),
-      inRoom: this.roomOfAccount(friend.id)
+  /** The whole player directory, enriched with live presence. */
+  async listPlayers(): Promise<PlayerEntry[]> {
+    if (!supabaseConfigured) return [];
+    const profiles = await publicProfiles();
+    return sortPublicPlayers(profiles.map((profile) => {
+      const room = this.roomOfAccount(profile.id);
+      return {
+        id: profile.id,
+        username: profile.username,
+        displayName: profile.displayName,
+        avatarSeed: profile.avatarSeed,
+        rating: profile.rating,
+        gamesRated: profile.gamesRated,
+        online: this.presence.has(profile.id),
+        inRoom: room?.visibility === 'public' ? room.code : null,
+        inPrivateRoom: room?.visibility === 'private'
+      };
     }));
-    for (const socketId of this.presence.get(accountId) ?? []) {
-      const socket = this.io.sockets.sockets.get(socketId) as TypedSocket | undefined;
-      socket?.emit('presence:update', { friends: enriched });
-    }
-    for (const friend of friends) {
-      if (!this.presence.has(friend.id)) continue;
-      const own = await friendList(friend.id);
-      const ownEnriched = own.map((entry) => ({
-        ...entry,
-        online: this.presence.has(entry.id),
-        inRoom: this.roomOfAccount(entry.id)
-      }));
-      for (const socketId of this.presence.get(friend.id) ?? []) {
-        const socket = this.io.sockets.sockets.get(socketId) as TypedSocket | undefined;
-        socket?.emit('presence:update', { friends: ownEnriched });
-      }
+  }
+
+  private async broadcastPresence(): Promise<void> {
+    if (!supabaseConfigured) return;
+    const revision = ++this.presenceRevision;
+    const players = await this.listPlayers();
+    if (revision !== this.presenceRevision) return;
+    for (const socket of this.io.sockets.sockets.values()) {
+      socket.emit('presence:update', { players });
     }
   }
 
-  private roomOfAccount(accountId: string): string | null {
+  private roomOfAccount(accountId: string): { code: string; visibility: RoomVisibility } | null {
     for (const room of this.rooms.values()) {
-      for (const seat of SEATS) {
-        if (room.seats[seat].accountId === accountId) return room.code;
+      for (const member of room.members.values()) {
+        if (member.accountId === accountId) return { code: room.code, visibility: room.visibility };
       }
     }
     return null;
   }
 
-  sendInvite(socket: TypedSocket, friendId: string, code: string): { ok: boolean; error?: string } {
+  sendInvite(socket: TypedSocket, playerId: string, code: string): { ok: boolean; error?: string } {
     const room = this.rooms.get(code);
     if (!room) return { ok: false, error: 'Room not found.' };
-    for (const socketId of this.presence.get(friendId) ?? []) {
+    if (!room.members.has(socket.id)) return { ok: false, error: 'Not in this room.' };
+    if (!socket.data.accountId) return { ok: false, error: 'Sign in to invite players.' };
+    if (playerId === socket.data.accountId) return { ok: false, error: 'You cannot invite yourself.' };
+    const targetSockets = this.presence.get(playerId);
+    if (!targetSockets || targetSockets.size === 0) return { ok: false, error: 'That player is not online.' };
+    if ([...room.members.values()].some((member) => member.accountId === playerId)) {
+      return { ok: false, error: 'That player is already at this table.' };
+    }
+    for (const socketId of targetSockets) {
       const target = this.io.sockets.sockets.get(socketId) as TypedSocket | undefined;
       target?.emit('invite:received', {
         fromName: socket.data.displayName,
@@ -1359,12 +1378,8 @@ export class RoomManager {
         roomName: room.name
       });
     }
-    this.chat(socket, `Invited a friend to the table.`, true);
+    this.chat(socket, 'Invited a player to the table.', true);
     return { ok: true };
-  }
-
-  onlineIds(): Set<string> {
-    return new Set(this.presence.keys());
   }
 
   private sweep(): void {

@@ -89,8 +89,8 @@ export function AuthDialog() {
         {!accounts && (
           <div className="wj-note">
             {t(
-              'The server has no Supabase keys. Guest play, solo, and multiplayer all work; ratings and friends are disabled.',
-              'Serwer nie ma kluczy Supabase. Gra gościa, gra z botami i gra wieloosobowa działają; ranking i znajomi są wyłączone.'
+              'The server has no Supabase keys. Guest play, solo, and multiplayer all work; ratings and the public player directory are disabled.',
+              'Serwer nie ma kluczy Supabase. Gra gościa, gra z botami i gra wieloosobowa działają; ranking i publiczny katalog graczy są wyłączone.'
             )}
           </div>
         )}

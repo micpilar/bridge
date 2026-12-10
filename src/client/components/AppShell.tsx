@@ -24,7 +24,7 @@ import { cn } from '../lib';
 const primaryNav = [
   { to: '/', label: 'Play', labelPl: 'Gra', icon: Home, end: true },
   { to: '/rooms', label: 'Tables', labelPl: 'Stoły', icon: Spade },
-  { to: '/friends', label: 'Friends', labelPl: 'Znajomi', icon: Users },
+  { to: '/players', label: 'Players', labelPl: 'Gracze', icon: Users },
   { to: '/leaderboard', label: 'Ranks', labelPl: 'Ranking', icon: Trophy },
   { to: '/tutorial', label: 'Learn', labelPl: 'Nauka', icon: BookOpen }
 ];
@@ -32,7 +32,7 @@ const primaryNav = [
 const bottomNav = [
   { to: '/', label: 'Play', labelPl: 'Gra', icon: Home, end: true },
   { to: '/rooms', label: 'Tables', labelPl: 'Stoły', icon: Spade },
-  { to: '/friends', label: 'Friends', labelPl: 'Znajomi', icon: Users },
+  { to: '/players', label: 'Players', labelPl: 'Gracze', icon: Users },
   { to: '/leaderboard', label: 'Ranks', labelPl: 'Ranking', icon: Trophy },
   { to: '/settings', label: 'More', labelPl: 'Więcej', icon: Settings }
 ];

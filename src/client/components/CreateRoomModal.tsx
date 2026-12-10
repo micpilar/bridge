@@ -96,7 +96,7 @@ export function CreateRoomModal({
       subtitle={
         solo
           ? t('A full Chicago or rubber match against the bots. Change the pace any time.', 'Pełny mecz Chicago lub rober z botami. Tempo możesz zmienić w każdej chwili.')
-          : t('Invite friends, fill seats with bots, or leave a place open for a stranger.', 'Zaproś znajomych, uzupełnij miejsca botami albo zostaw wolne dla innych.')
+          : t('Invite any player, fill seats with bots, or leave a place open for someone new.', 'Zaproś dowolnego gracza, uzupełnij miejsca botami albo zostaw wolne dla kogoś nowego.')
       }
     >
       <div className="space-y-4">

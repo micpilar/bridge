@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: 'Bridge',
         short_name: 'Bridge',
-        description: 'Contract bridge with WJ Mini, bots, and friends.',
+        description: 'Contract bridge with WJ Mini, bots, and public multiplayer.',
         theme_color: '#0b3b34',
         background_color: '#071a16',
         display: 'standalone',

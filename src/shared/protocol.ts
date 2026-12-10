@@ -164,16 +164,19 @@ export interface LeaderboardEntry {
   rank: number;
 }
 
-export interface FriendEntry {
+/** A public player profile. Every account is visible to every visitor. */
+export interface PlayerEntry {
   id: string;
-  displayName: string;
   username: string;
+  displayName: string;
+  avatarSeed: string;
   rating: number;
+  gamesRated: number;
   online: boolean;
+  /** Code of a public table, so the directory can link people to open games. */
   inRoom?: string | null;
-  friendshipId?: string;
-  status?: 'pending' | 'accepted';
-  incoming?: boolean;
+  /** A private table is visible as a state, never by its code. */
+  inPrivateRoom?: boolean;
 }
 
 export interface Achievement {
@@ -245,7 +248,7 @@ export interface ClientToServerEvents {
   'play:concede': () => void;
   'chat:send': (payload: { text: string; emote?: boolean }) => void;
   'hint:request': (callback: (hint: HintView) => void) => void;
-  'invite:send': (payload: { friendId: string; code: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'invite:send': (payload: { playerId: string; code: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'presence:ping': () => void;
 }
 
@@ -256,7 +259,7 @@ export interface ServerToClientEvents {
   'room:error': (error: ServerError) => void;
   'chat:message': (message: ChatMessage) => void;
   'invite:received': (payload: { fromName: string; code: string; roomName: string }) => void;
-  'presence:update': (payload: { friends: FriendEntry[] }) => void;
+  'presence:update': (payload: { players: PlayerEntry[] }) => void;
   'profile:update': (profile: Profile) => void;
   'achievement:earned': (achievement: Achievement) => void;
   'server:notice': (payload: { text: string; textPl: string }) => void;

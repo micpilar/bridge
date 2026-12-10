@@ -8,13 +8,11 @@ import { config, supabaseConfigured } from './config';
 import { RoomManager } from './rooms';
 import {
   ensureProfile,
-  friendList,
+  findProfileByUsername,
   gameHistory,
   getProfile,
   leaderboard,
   registerUsernameAccount,
-  respondFriendRequest,
-  sendFriendRequest,
   supabaseConfigured as accountsEnabled,
   syncLoginUsername,
   updateProfile,
@@ -133,21 +131,17 @@ app.patch('/api/me', async (request, reply) => {
   return { profile };
 });
 
-app.get('/api/leaderboard', async (request, reply) => {
-  const query = request.query as { scope?: string; period?: string };
+app.get('/api/leaderboard', async (request) => {
+  const query = request.query as { period?: string };
   const auth = await authFromRequest(request);
-  const scope = query.scope === 'friends' ? 'friends' : 'global';
   const period = query.period === '30d' ? '30d' : 'all';
-  if (scope === 'friends' && !auth) return reply.code(401).send({ error: 'Sign in to see friend rankings.' });
-  const entries = await leaderboard(scope, auth?.accountId, period);
+  const entries = await leaderboard(period);
   return { entries, me: auth?.profile ?? null };
 });
 
-app.get('/api/friends', async (request, reply) => {
-  const auth = await authFromRequest(request);
-  if (!auth) return reply.code(401).send({ error: 'Not signed in.' });
-  return { friends: await friendList(auth.accountId!) };
-});
+app.get('/api/players', async () => ({
+  players: roomManager ? await roomManager.listPlayers() : []
+}));
 
 app.get('/api/history', async (request, reply) => {
   const auth = await authFromRequest(request);
@@ -163,36 +157,9 @@ app.get('/api/achievements', async (request, reply) => {
 
 app.get('/api/profile/:username', async (request, reply) => {
   const params = request.params as { username: string };
-  const profiles = await leaderboard('global', undefined, 'all');
-  const found = profiles.find((entry) => entry.username === params.username.toLowerCase());
+  const found = await findProfileByUsername(params.username);
   if (!found) return reply.code(404).send({ error: 'Player not found.' });
   return { profile: found };
-});
-
-app.post('/api/friends/request', async (request, reply) => {
-  const auth = await authFromRequest(request);
-  if (!auth) return reply.code(401).send({ error: 'Not signed in.' });
-  const body = (request.body ?? {}) as { username?: string; friendId?: string };
-  let targetId = body.friendId;
-  if (!targetId && body.username) {
-    const entries = await leaderboard('global', undefined, 'all');
-    const found = entries.find((entry) => entry.username === body.username!.toLowerCase());
-    targetId = found?.id;
-  }
-  if (!targetId) return reply.code(404).send({ error: 'Player not found.' });
-  const result = await sendFriendRequest(auth.accountId!, targetId);
-  if (!result.ok) return reply.code(400).send({ error: result.error });
-  return { ok: true };
-});
-
-app.post('/api/friends/respond', async (request, reply) => {
-  const auth = await authFromRequest(request);
-  if (!auth) return reply.code(401).send({ error: 'Not signed in.' });
-  const body = (request.body ?? {}) as { friendshipId?: string; accept?: boolean };
-  if (!body.friendshipId) return reply.code(400).send({ error: 'Missing request id.' });
-  const result = await respondFriendRequest(auth.accountId!, body.friendshipId, Boolean(body.accept));
-  if (!result.ok) return reply.code(400).send({ error: result.error });
-  return { ok: true };
 });
 
 app.get('/api/rooms', async () => ({ rooms: roomManager?.listPublicRooms() ?? [] }));
@@ -325,7 +292,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('invite:send', (payload, callback) => {
-    callback?.(roomManager!.sendInvite(socket, payload.friendId, payload.code));
+    callback?.(roomManager!.sendInvite(socket, payload.playerId, payload.code));
   });
 
   socket.on('presence:ping', () => {

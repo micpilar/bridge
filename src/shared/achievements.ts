@@ -44,13 +44,6 @@ export const ACHIEVEMENTS: Achievement[] = [
     descriptionPl: 'Wygraj mecz, nie oddając żadnych punktów.'
   },
   {
-    code: 'social',
-    name: 'Good Company',
-    namePl: 'Dobre towarzystwo',
-    description: 'Add your first friend.',
-    descriptionPl: 'Dodaj pierwszego znajomego.'
-  },
-  {
     code: 'regular',
     name: 'Regular',
     namePl: 'Bywalec',

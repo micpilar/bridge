@@ -45,7 +45,7 @@ export function HomePage() {
   const rooms = useApp((state) => state.rooms);
   const room = useApp((state) => state.room);
   const profile = useApp((state) => state.profile);
-  const friends = useApp((state) => state.friends);
+  const players = useApp((state) => state.players);
   const joinRoom = useApp((state) => state.joinRoom);
   const notify = useApp((state) => state.notify);
   const { t, lang } = useLang();
@@ -57,7 +57,7 @@ export function HomePage() {
   const tip = tips[Math.floor(Math.random() * tips.length)]!;
 
   const publicRooms = rooms.filter((entry) => entry.visibility === 'public').slice(0, 4);
-  const onlineFriends = friends.filter((friend) => friend.online).slice(0, 4);
+  const onlinePlayers = players.filter((player) => player.online && player.id !== profile?.id).slice(0, 4);
   const humans = rooms.reduce((sum, entry) => sum + entry.humans, 0);
 
   const join = async () => {
@@ -103,8 +103,8 @@ export function HomePage() {
           <h1 className="display-xl mt-4">{t('Bridge.', 'Brydż.')}</h1>
           <p className="mt-4 max-w-xl text-[0.94rem] leading-relaxed muted">
             {t(
-              'A complete contract bridge table that fits in your pocket. Play polished WJ Mini against the bots, or open a private table and invite friends. Every bid and every card comes with a reason.',
-              'Kompletny stół brydżowy, który mieści się w kieszeni. Graj dopracowanym WJ Mini przeciw botom albo otwórz prywatny stół i zaproś znajomych. Każda odzywka i każda karta ma swoje uzasadnienie.'
+              'A complete contract bridge table that fits in your pocket. Play polished WJ Mini against the bots, or open a table and invite any player. Every bid and every card comes with a reason.',
+              'Kompletny stół brydżowy, który mieści się w kieszeni. Graj dopracowanym WJ Mini przeciw botom albo otwórz stół i zaproś dowolnego gracza. Każda odzywka i każda karta ma swoje uzasadnienie.'
             )}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -190,17 +190,23 @@ export function HomePage() {
 
           <section className="panel p-4">
             <div className="flex items-center justify-between">
-              <p className="section-label">{t('Friends online', 'Znajomi online')}</p>
-              <Link to="/friends" className="text-[0.68rem] font-extrabold text-[var(--accent)]">{t('Manage', 'Zarządzaj')}</Link>
+              <p className="section-label">{t('Players online', 'Gracze online')}</p>
+              <Link to="/players" className="text-[0.68rem] font-extrabold text-[var(--accent)]">{t('See all', 'Zobacz wszystkich')}</Link>
             </div>
-            {onlineFriends.length > 0 ? (
+            {onlinePlayers.length > 0 ? (
               <div className="mt-2 space-y-2">
-                {onlineFriends.map((friend) => (
-                  <div key={friend.id} className="flex items-center gap-2">
-                    <Avatar name={friend.displayName} seed={friend.id} size="sm" />
+                {onlinePlayers.map((player) => (
+                  <div key={player.id} className="flex items-center gap-2">
+                    <Avatar name={player.displayName} seed={player.avatarSeed} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.76rem] font-extrabold">{friend.displayName}</p>
-                      <p className="text-[0.62rem] faint">{friend.inRoom ? t(`At table ${friend.inRoom}`, `Przy stole ${friend.inRoom}`) : t('In the lobby', 'W poczekalni')}</p>
+                      <p className="truncate text-[0.76rem] font-extrabold">{player.displayName}</p>
+                      <p className="text-[0.62rem] faint">
+                        {player.inRoom
+                          ? t(`At table ${player.inRoom}`, `Przy stole ${player.inRoom}`)
+                          : player.inPrivateRoom
+                            ? t('At a private table', 'Przy prywatnym stole')
+                            : t('In the lobby', 'W poczekalni')}
+                      </p>
                     </div>
                     <span className="badge-dot online" />
                   </div>
@@ -208,15 +214,11 @@ export function HomePage() {
               </div>
             ) : (
               <div className="mt-2 text-[0.75rem] muted">
-                {profile ? (
-                  <p>{t('No friends online right now. Send an invite from the friends page.', 'Nikt ze znajomych nie jest teraz online. Wyślij zaproszenie ze strony znajomych.')}</p>
-                ) : (
-                  <>
-                    <p>{t('Sign in to keep a friends list, see who is online, and invite them to your table.', 'Zaloguj się, aby mieć listę znajomych, widzieć kto jest online i zapraszać ich do stołu.')}</p>
-                    <button type="button" className="btn btn-secondary btn-sm mt-2" onClick={() => useApp.getState().setAuthDialog('signin')}>
-                      {t('Sign in', 'Zaloguj się')}
-                    </button>
-                  </>
+                <p>{t('No players online right now. Open a public table and they will see it here.', 'Nikt nie jest teraz online. Otwórz publiczny stół, a gracze zobaczą go tutaj.')}</p>
+                {!profile && (
+                  <button type="button" className="btn btn-secondary btn-sm mt-2" onClick={() => useApp.getState().setAuthDialog('signin')}>
+                    {t('Sign in to invite players', 'Zaloguj się, aby zapraszać graczy')}
+                  </button>
                 )}
               </div>
             )}

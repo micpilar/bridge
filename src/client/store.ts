@@ -4,8 +4,8 @@ import type {
   Achievement,
   ChatMessage,
   ClientToServerEvents,
-  FriendEntry,
   HintView,
+  PlayerEntry,
   Profile,
   RoomSummary,
   RoomView,
@@ -55,7 +55,7 @@ interface AppStore {
   authStatus: 'guest' | 'account';
   guestKey: string;
   displayName: string;
-  friends: FriendEntry[];
+  players: PlayerEntry[];
   hint: HintView | null;
   hintLoading: boolean;
   toast: Toast | null;
@@ -70,6 +70,7 @@ interface AppStore {
   setToken: (token: string | null) => Promise<void>;
   setProfile: (profile: Profile | null) => void;
   refreshProfile: () => Promise<void>;
+  refreshPlayers: () => Promise<void>;
   setHint: (hint: HintView | null) => void;
   notify: (text: string, kind?: Toast['kind'], actionLabel?: string, action?: () => void) => void;
   dismissToast: () => void;
@@ -90,7 +91,7 @@ interface AppStore {
   concede: () => Promise<void>;
   sendChat: (text: string, emote?: boolean) => void;
   requestHint: () => Promise<void>;
-  inviteFriend: (friendId: string, code: string) => Promise<void>;
+  invitePlayer: (playerId: string, code: string) => Promise<void>;
 }
 
 function guestKey(): string {
@@ -184,7 +185,7 @@ export const useApp = create<AppStore>((set, get) => {
       if (room.chat.some((entry) => entry.id === message.id)) return;
       set({ room: { ...room, chat: [...room.chat, message].slice(-80) } });
     });
-    instance.on('presence:update', ({ friends }) => set({ friends }));
+    instance.on('presence:update', ({ players }) => set({ players }));
     instance.on('profile:update', (profile) => set({ profile }));
     instance.on('achievement:earned', (achievement: Achievement) => {
       const isPl = document.documentElement.lang === 'pl';
@@ -226,7 +227,7 @@ export const useApp = create<AppStore>((set, get) => {
     authStatus: 'guest',
     guestKey: guestKey(),
     displayName: guestName(),
-    friends: [],
+    players: [],
     hint: null,
     hintLoading: false,
     toast: null,
@@ -260,23 +261,17 @@ export const useApp = create<AppStore>((set, get) => {
               set({ profile: null });
             }
           } else {
-            set({ profile: null, friends: [] });
+            set({ profile: null });
           }
           connect();
+          void get().refreshPlayers();
         });
         set({ booted: true });
       } catch {
         set({ booted: true, config: null });
       }
       connect();
-      if (get().profile) {
-        try {
-          const friends = await fetchJson<{ friends: FriendEntry[] }>('/api/friends');
-          set({ friends: friends.friends });
-        } catch {
-          // Ignore social fetch failures; play still works.
-        }
-      }
+      void get().refreshPlayers();
     },
 
     connect,
@@ -299,6 +294,7 @@ export const useApp = create<AppStore>((set, get) => {
       set({ token, authStatus: token ? 'account' : 'guest' });
       if (token) await get().refreshProfile();
       connect();
+      void get().refreshPlayers();
     },
     setProfile: (profile) => set({ profile }),
     refreshProfile: async () => {
@@ -308,6 +304,14 @@ export const useApp = create<AppStore>((set, get) => {
         set({ profile: data.profile, displayName: data.profile.displayName });
       } catch {
         // Ignore.
+      }
+    },
+    refreshPlayers: async () => {
+      try {
+        const data = await fetchJson<{ players?: PlayerEntry[] }>('/api/players');
+        set({ players: data.players ?? [] });
+      } catch {
+        // Presence updates over the socket will fill the list when available.
       }
     },
     setHint: (hint) => set({ hint }),
@@ -466,11 +470,14 @@ export const useApp = create<AppStore>((set, get) => {
       }
     },
 
-    inviteFriend: async (friendId, code) => {
+    invitePlayer: async (playerId, code) => {
       try {
-        const result = await ackPromise<{ ok: boolean; error?: string }>('invite:send', { friendId, code });
-        if (result.ok) notify('Invitation sent.', 'success');
-        else notify(result.error ?? 'Could not invite.', 'error');
+        const result = await ackPromise<{ ok: boolean; error?: string }>('invite:send', { playerId, code });
+        if (result.ok) {
+          notify(currentLang() === 'pl' ? 'Zaproszenie wysłane.' : 'Invitation sent.', 'success');
+        } else {
+          notify(result.error ?? 'Could not invite.', 'error');
+        }
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Could not invite.', 'error');
       }

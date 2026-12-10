@@ -95,13 +95,15 @@ export function ProfilePage() {
             <p className="mt-1 text-[0.8rem] muted">
               {profile
                 ? t('Your account keeps rating, history, and achievements across devices.', 'Twoje konto zachowuje ranking, historię i osiągnięcia na wszystkich urządzeniach.')
-                : t('A local guest profile. Create an optional account to keep stats, add friends, and join the Elo table.', 'Lokalny profil gościa. Załóż opcjonalne konto, aby zachować statystyki, dodawać znajomych i wejść do rankingu Elo.')}
+                : t('A local guest profile. Create an optional account to keep stats, appear in the public player directory, and join the Elo table.', 'Lokalny profil gościa. Załóż opcjonalne konto, aby zachować statystyki, pojawić się w publicznym katalogu graczy i wejść do rankingu Elo.')}
             </p>
             {profile && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <span className="chip gold"><Trophy size={11} /> {profile.rating} Elo</span>
-                <span className="chip">{profile.gamesRated} {t('rated games', 'meczów rankingowych')}</span>
-                <span className="chip"><Award size={11} /> {earned}/{achievements.length || 8} {t('achievements', 'osiągnięć')}</span>
+                <span className="chip">
+                  {profile.gamesRated} {profile.gamesRated === 1 ? t('rated game', 'mecz rankingowy') : t('rated games', 'meczów rankingowych')}
+                </span>
+                <span className="chip"><Award size={11} /> {earned}/{achievements.length || 7} {t('achievements', 'osiągnięć')}</span>
               </div>
             )}
           </div>
@@ -132,7 +134,7 @@ export function ProfilePage() {
                 <p className="section-label">{t('Achievements', 'Osiągnięcia')}</p>
                 <h2 className="display-md mt-0.5">{t('Little milestones', 'Drobne sukcesy')}</h2>
               </div>
-              {profile && <span className="chip gold">{earned}/{achievements.length}</span>}
+              {profile && <span className="chip gold">{earned}/{achievements.length || 7}</span>}
             </div>
             {profile ? (
               loading ? (
@@ -212,7 +214,7 @@ export function ProfilePage() {
                 <label className="field">
                   <span className="field-label">{t('Username', 'Nazwa użytkownika')}</span>
                   <input className="input" value={username} maxLength={20} onChange={(event) => setUsername(event.target.value)} />
-                  <span className="text-[0.63rem] faint">{t('Friends find you by this handle. For username accounts it is also your login.', 'Znajomi znajdują Cię po tej nazwie. W kontach z nazwą użytkownika służy ona także do logowania.')}</span>
+                  <span className="text-[0.63rem] faint">{t('Every player sees this public handle in the directory. For username accounts it is also your login.', 'Każdy gracz widzi tę publiczną nazwę w katalogu. W kontach z nazwą użytkownika służy ona także do logowania.')}</span>
                 </label>
               )}
               <button type="button" className="btn btn-primary btn-sm w-full" onClick={() => (profile ? void saveAccount() : saveGuestName())} disabled={busy}>
@@ -227,7 +229,7 @@ export function ProfilePage() {
               <p className="font-extrabold text-[var(--ink)]">{t('What an account adds', 'Co daje konto')}</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-[0.73rem]">
                 <li>{t('Elo rating and leaderboards', 'Ranking Elo i tabela wyników')}</li>
-                <li>{t('Friends, presence, invitations', 'Znajomi, status online, zaproszenia')}</li>
+                <li>{t('Public player directory and invitations', 'Publiczny katalog graczy i zaproszenia')}</li>
                 <li>{t('Match history and achievements', 'Historia meczów i osiągnięcia')}</li>
               </ul>
               <div className="mt-2 flex gap-2">

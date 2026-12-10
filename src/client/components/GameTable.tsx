@@ -239,7 +239,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const concede = useApp((state) => state.concede);
   const leaveRoom = useApp((state) => state.leaveRoom);
   const nextBoard = useApp((state) => state.nextBoard);
-  const inviteFriend = useApp((state) => state.inviteFriend);
+  const invitePlayer = useApp((state) => state.invitePlayer);
   const { t, lang } = useLang();
   void useTheme();
 
@@ -255,7 +255,8 @@ export function GameTable({ room }: { room: RoomView }) {
   const lastTrickCount = useRef(0);
   const playLock = useRef(false);
 
-  const storeFriends = useApp((state) => state.friends);
+  const storePlayers = useApp((state) => state.players);
+  const profile = useApp((state) => state.profile);
   const game = room.game;
   const board = game?.board ?? null;
   const play = board?.play ?? null;
@@ -307,7 +308,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const displayIsLast = showLastTrick;
   const wjWasFallback = hint?.suggestions.some((suggestion) => suggestion.rule === 'natural-fallback');
 
-  const onlineFriends = storeFriends.filter((friend) => friend.online);
+  const onlinePlayers = storePlayers.filter((player) => player.online && player.id !== profile?.id && player.inRoom !== room.code);
 
   useEffect(() => {
     setSelectedCall(null);
@@ -1129,14 +1130,14 @@ export function GameTable({ room }: { room: RoomView }) {
               <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={copyLink}><Link2 size={13} /> {t('Copy link', 'Kopiuj link')}</button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={copyCode}><Copy size={13} /> {room.code}</button>
             </div>
-            {onlineFriends.length > 0 && (
+            {profile && onlinePlayers.length > 0 && (
               <div className="mt-2">
-                <p className="mb-1 text-[0.62rem] faint">{t('Invite an online friend', 'Zaproś znajomego online')}</p>
+                <p className="mb-1 text-[0.62rem] faint">{t('Invite an online player', 'Zaproś gracza online')}</p>
                 <div className="flex flex-wrap gap-1">
-                  {onlineFriends.slice(0, 5).map((friend) => (
-                    <button key={friend.id} type="button" className="chip hover:border-[var(--accent)]" onClick={() => void inviteFriend(friend.id, room.code)}>
-                      <Avatar name={friend.displayName} seed={friend.id} size="sm" className="!h-5 !w-5 !text-[0.55rem]" />
-                      {friend.displayName}
+                  {onlinePlayers.slice(0, 5).map((player) => (
+                    <button key={player.id} type="button" className="chip hover:border-[var(--accent)]" onClick={() => void invitePlayer(player.id, room.code)}>
+                      <Avatar name={player.displayName} seed={player.avatarSeed} size="sm" className="!h-5 !w-5 !text-[0.55rem]" />
+                      {player.displayName}
                     </button>
                   ))}
                 </div>

@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config, supabaseConfigured } from './config';
-import type { Achievement, FriendEntry, GameHistoryEntry, LeaderboardEntry, Profile } from '../src/shared/protocol';
+import type { Achievement, GameHistoryEntry, LeaderboardEntry, Profile } from '../src/shared/protocol';
 import type { ScoringMode, Side } from '../src/engine/types';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
 import {
@@ -210,15 +210,9 @@ export async function updateProfile(
   return rowToProfile(data as ProfileRow);
 }
 
-export async function leaderboard(scope: 'global' | 'friends', userId?: string, period: 'all' | '30d' = 'all'): Promise<LeaderboardEntry[]> {
+export async function leaderboard(period: 'all' | '30d' = 'all'): Promise<LeaderboardEntry[]> {
   if (!admin) return [];
-  let ids: string[] | null = null;
-  if (scope === 'friends' && userId) {
-    const friends = await friendList(userId);
-    ids = [userId, ...friends.map((friend) => friend.id)];
-  }
   let query = admin.from('profiles').select('*').order('rating', { ascending: false }).limit(100);
-  if (ids) query = query.in('id', ids);
   if (period === '30d') {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     query = query.gte('updated_at', cutoff);
@@ -237,72 +231,29 @@ export async function leaderboard(scope: 'global' | 'friends', userId?: string, 
   });
 }
 
-export async function friendList(userId: string): Promise<FriendEntry[]> {
+/** All registered players. Public by design: no friendship gate. */
+export async function publicProfiles(): Promise<Profile[]> {
   if (!admin) return [];
-  const { data } = await admin
-    .from('friendships')
-    .select('id, requester_id, addressee_id, status, created_at')
-    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
-  if (!data || data.length === 0) return [];
-  const otherIds = data.map((row) => (row.requester_id === userId ? row.addressee_id : row.requester_id));
-  const { data: profiles } = await admin.from('profiles').select('*').in('id', otherIds);
-  const byId = new Map((profiles ?? []).map((row) => [row.id, rowToProfile(row as ProfileRow)]));
-  return data.map((row) => {
-    const otherId = row.requester_id === userId ? row.addressee_id : row.requester_id;
-    const profile = byId.get(otherId);
-    return {
-      id: otherId,
-      username: profile?.username ?? 'unknown',
-      displayName: profile?.displayName ?? 'Unknown',
-      rating: profile?.rating ?? 1000,
-      online: false,
-      friendshipId: row.id,
-      status: row.status as 'pending' | 'accepted',
-      incoming: row.status === 'pending' && row.addressee_id === userId
-    };
-  });
+  const rows: ProfileRow[] = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from('profiles')
+      .select('*')
+      .order('rating', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    rows.push(...(data as ProfileRow[]));
+    if (data.length < pageSize) break;
+  }
+  return rows.map(rowToProfile);
 }
 
 export async function findProfileByUsername(username: string): Promise<Profile | null> {
   if (!admin) return null;
   const { data } = await admin.from('profiles').select('*').eq('username', cleanUsername(username)).maybeSingle();
   return data ? rowToProfile(data as ProfileRow) : null;
-}
-
-export async function sendFriendRequest(userId: string, targetId: string): Promise<{ ok: boolean; error?: string }> {
-  if (!admin) return { ok: false, error: 'Accounts are not configured.' };
-  if (userId === targetId) return { ok: false, error: 'You cannot add yourself.' };
-  const { data: existing } = await admin
-    .from('friendships')
-    .select('id, status')
-    .or(
-      `and(requester_id.eq.${userId},addressee_id.eq.${targetId}),and(requester_id.eq.${targetId},addressee_id.eq.${userId})`
-    )
-    .maybeSingle();
-  if (existing) {
-    if (existing.status === 'accepted') return { ok: true };
-    return { ok: false, error: 'A friend request already exists.' };
-  }
-  const { error } = await admin.from('friendships').insert({ requester_id: userId, addressee_id: targetId, status: 'pending' });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
-}
-
-export async function respondFriendRequest(userId: string, friendshipId: string, accept: boolean): Promise<{ ok: boolean; error?: string }> {
-  if (!admin) return { ok: false, error: 'Accounts are not configured.' };
-  const { data } = await admin.from('friendships').select('*').eq('id', friendshipId).maybeSingle();
-  if (!data) return { ok: false, error: 'Request not found.' };
-  if (data.addressee_id !== userId) return { ok: false, error: 'Not your request.' };
-  if (!accept) {
-    await admin.from('friendships').delete().eq('id', friendshipId);
-    return { ok: true };
-  }
-  const { error } = await admin.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId);
-  if (!error) {
-    await awardAchievements(data.addressee_id as string, ['social']);
-    await awardAchievements(data.requester_id as string, ['social']);
-  }
-  return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 export async function applyEloUpdates(

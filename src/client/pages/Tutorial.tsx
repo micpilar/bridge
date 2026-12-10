@@ -68,7 +68,7 @@ export function TutorialPage() {
     { id: 'defence', label: t('Defending', 'Obrona') },
     { id: 'hints', label: t('Hints and explanations', 'Podpowiedzi i wyjaśnienia') },
     { id: 'scoring', label: t('Scoring', 'Punktacja') },
-    { id: 'multiplayer', label: t('Tables, friends, spectators', 'Stoły, znajomi, widzowie') }
+    { id: 'multiplayer', label: t('Tables, players, spectators', 'Stoły, gracze, widzowie') }
   ];
 
   return (
@@ -319,7 +319,7 @@ export function TutorialPage() {
             </ul>
           </Section>
 
-          <Section id="multiplayer" kicker={t('People', 'Ludzie')} title={t('Tables, friends, spectators', 'Stoły, znajomi, widzowie')} icon={Users}>
+          <Section id="multiplayer" kicker={t('People', 'Ludzie')} title={t('Tables, players, spectators', 'Stoły, gracze, widzowie')} icon={Users}>
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'Open a public table to meet other players, or a private one and share its code. The host sets each seat to human, bot, or empty, and can change bot strength before the start. Seats you leave empty must be filled before the deal.',
@@ -327,13 +327,13 @@ export function TutorialPage() {
               )}
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[0.85rem] leading-relaxed muted">
-              <li>{t('Friends: add by username, accept requests, see presence, and invite someone straight into your room. Chat and quick emotes sit in the table drawer.', 'Znajomi: dodawaj po nazwie użytkownika, akceptuj zaproszenia, sprawdzaj, kto jest online, i zapraszaj bezpośrednio do stołu. Czat i szybkie emotikony są w panelu stołu.')}</li>
+              <li>{t('Players: every account is public in the player directory. See who is online, where they are seated, and invite anyone straight into your room — no friend requests. Chat and quick emotes sit in the table drawer.', 'Gracze: każde konto jest publiczne w katalogu graczy. Sprawdź, kto jest online i przy jakim stole siedzi, i zaproś dowolną osobę bezpośrednio do swojego stołu — bez zaproszeń do znajomych. Czat i szybkie emotikony są w panelu stołu.')}</li>
               <li>{t('Spectators see all four hands only when the deal is over; during play they see the same dummy and trick information as the table.', 'Widzowie widzą wszystkie cztery ręce dopiero po zakończeniu rozdania; w trakcie gry widzą dziadka i lewy tak samo jak stół.')}</li>
               <li>{t('Reconnect freely: your seat is held by your guest key or account. If you leave a lobby seat it opens again; during a match a bot covers absent players after a short clock.', 'Łącz się ponownie bez obaw: Twoje miejsce jest trzymane przez klucz gościa lub konto. Jeśli opuścisz miejsce w poczekalni, znów się otworzy; w trakcie meczu bot przejmie nieobecnego gracza po krótkim czasie.')}</li>
             </ul>
             <div className="flex flex-wrap gap-2 pt-1">
               <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Start a solo match', 'Rozpocznij grę z botami')}</Link>
-              <Link to="/friends" className="btn btn-secondary"><Users size={16} /> {t('Find friends', 'Znajdź znajomych')}</Link>
+              <Link to="/players" className="btn btn-secondary"><Users size={16} /> {t('Meet the players', 'Poznaj graczy')}</Link>
               {!useApp.getState().profile && (
                 <button type="button" className="btn btn-ghost" onClick={() => setAuthDialog('signin')}>{t('Create an optional account', 'Załóż opcjonalne konto')}</button>
               )}

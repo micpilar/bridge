@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { HomePage } from './pages/Home';
 import { RoomsPage } from './pages/Rooms';
 import { RoomPage } from './pages/RoomPage';
 import { LeaderboardPage } from './pages/Leaderboard';
-import { FriendsPage } from './pages/Friends';
+import { PlayersPage } from './pages/Players';
 import { ProfilePage } from './pages/Profile';
 import { TutorialPage } from './pages/Tutorial';
 import { SettingsPage } from './pages/Settings';
@@ -77,7 +77,8 @@ function AppRoutes() {
             <Route path="rooms" element={<RoomsPage />} />
             <Route path="room/:code" element={<RoomPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
-            <Route path="friends" element={<FriendsPage />} />
+            <Route path="players" element={<PlayersPage />} />
+            <Route path="friends" element={<Navigate to="/players" replace />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="tutorial" element={<TutorialPage />} />
             <Route path="settings" element={<SettingsPage />} />

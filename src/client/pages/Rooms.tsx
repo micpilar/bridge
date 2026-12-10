@@ -130,15 +130,15 @@ export function RoomsPage() {
             <p className="section-label">{t('Quick start', 'Szybki start')}</p>
             <p className="mt-2 text-[0.76rem] leading-relaxed muted">
               {t(
-                'A solo table is a real server room with three bots. You can pause, reconnect, or share the room code and let a friend replace a bot later.',
-                'Stół z botami to prawdziwy stół na serwerze z trzema botami. Możesz przerwać, połączyć się ponownie lub udostępnić kod i później zastąpić bota znajomym.'
+                'A solo table is a real server room with three bots. You can pause, reconnect, or share the room code and let another player replace a bot later.',
+                'Stół z botami to prawdziwy stół na serwerze z trzema botami. Możesz przerwać, połączyć się ponownie lub udostępnić kod i później zastąpić bota innym graczem.'
               )}
             </p>
           </section>
 
           <div className="wj-note">
             <strong className="text-[var(--ink)]">{t('Private means private.', 'Prywatny znaczy prywatny.')}</strong>{' '}
-            {t('A private table never appears in this list. Share its six-letter code or invite friends directly.', 'Prywatny stół nigdy nie pojawia się na tej liście. Udostępnij jego sześcioliterowy kod lub zaproś znajomych bezpośrednio.')}
+            {t('A private table never appears in this list. Share its six-letter code or invite any online player directly.', 'Prywatny stół nigdy nie pojawia się na tej liście. Udostępnij jego sześcioliterowy kod lub zaproś bezpośrednio dowolnego gracza online.')}
           </div>
         </aside>
       </div>
