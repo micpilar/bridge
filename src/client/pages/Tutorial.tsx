@@ -144,8 +144,8 @@ export function TutorialPage() {
               </div>
               <p className="mt-2 text-[0.72rem] leading-relaxed muted">
                 {t(
-                  '1♣ is the Polish strong club; 1♦ is the negative reply. 1NT shows 15–17 balanced, and South’s 3NT is the natural game raise. Tap any alerted call in the game to see its exact meaning.',
-                  '1♣ to polski silny trefl; 1♦ to odpowiedź negatywna. 1BA pokazuje 15–17 PC w zrównoważonej ręce, a 3BA gracza S to naturalne podniesienie do końcówki. Dotknij każdej alertowanej odzywki w grze, aby zobaczyć jej dokładne znaczenie.'
+                  '1♣ is the Polish strong club; 1♦ is the negative reply. 1NT shows 15–17 balanced, and South’s 3NT is the natural game raise. Tap any call in the auction table to see why it was made.',
+                  '1♣ to polski silny trefl; 1♦ to odpowiedź negatywna. 1BA pokazuje 15–17 PC w zrównoważonej ręce, a 3BA gracza S to naturalne podniesienie do końcówki. Dotknij dowolnej odzywki w tabeli licytacji, aby zobaczyć jej uzasadnienie.'
                 )}
               </p>
             </div>

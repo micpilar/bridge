@@ -19,7 +19,7 @@ import {
 import { callKey, isBid } from '../engine/auction';
 import { auctionComplete } from '../engine/auction';
 import { stopper } from './core';
-import type { Call, Suit } from '../engine/types';
+import { SUIT_SYMBOLS, type Call, type Suit } from '../engine/types';
 
 const STRAIN_ORDER = ['C', 'D', 'H', 'S', 'NT'] as const;
 
@@ -161,8 +161,8 @@ export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explana
   if (call.type === 'bid') {
     return {
       alert: false,
-      explanation: `${call.level}${call.strain} — natural call; no specific WJ Mini meaning in this sequence.`,
-      explanationPl: `${call.level}${call.strain === 'NT' ? 'BA' : call.strain} — odzywka naturalna; brak szczególnego znaczenia WJ Mini w tej sekwencji.`
+      explanation: `${call.level}${call.strain === 'NT' ? 'NT' : SUIT_SYMBOLS[call.strain]} — the player’s own call, outside the WJ Mini chart for this hand.`,
+      explanationPl: `${call.level}${call.strain === 'NT' ? 'BA' : SUIT_SYMBOLS[call.strain]} — odzywka gracza poza tabelą WJ Mini dla tej ręki.`
     };
   }
   if (call.type === 'double') {

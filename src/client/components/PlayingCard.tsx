@@ -74,12 +74,10 @@ export function PlayingCard({
       aria-label={title ?? cardName}
     >
       <span className="card-corner">
-        <span className="rank">{rank}</span>
         <span className="suit">{suit}</span>
       </span>
-      <span className="card-center" aria-hidden="true">{suit}</span>
+      <span className="card-center" aria-hidden="true">{rank}</span>
       <span className="card-corner bottom">
-        <span className="rank">{rank}</span>
         <span className="suit">{suit}</span>
       </span>
     </button>

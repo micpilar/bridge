@@ -24,7 +24,7 @@ import {
 } from '../src/engine/match';
 import { legalCards } from '../src/engine/play';
 import { sideOf } from '../src/engine/cards';
-import { chooseBid, suggestBids } from '../src/wj/system';
+import { alertFor, chooseBid, suggestBids } from '../src/wj/system';
 import { chooseCard } from '../src/bots/play';
 import { hintCards } from '../src/bots/hints';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
@@ -751,21 +751,17 @@ export class RoomManager {
     if (!isCallLegal(board.auction, call)) return { ok: false, error: 'Illegal call.' };
     try {
       const hand = board.deal.hands[seat];
-      const suggestion = suggestBids({
-        hand,
-        auction: board.auction,
-        seat,
-        difficulty: room.botLevel,
-        rng: Math.random
-      }).find((item) => {
-        const a = item.call;
-        if (a.type !== call.type) return false;
-        if (a.type === 'bid' && call.type === 'bid') return a.level === call.level && a.strain === call.strain;
-        return true;
-      });
-      room.match = applyAuctionCall(room.match, seat, call, suggestion
-        ? { alert: suggestion.alert, explanation: suggestion.explanation, explanationPl: suggestion.explanationPl }
-        : {});
+      const meta = alertFor(
+        {
+          hand,
+          auction: board.auction,
+          seat,
+          difficulty: room.botLevel,
+          rng: Math.random
+        },
+        call
+      );
+      room.match = applyAuctionCall(room.match, seat, call, meta);
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Could not apply the call.' };
     }

@@ -106,66 +106,116 @@ function SeatPod({
   );
 }
 
-function CallPill({ entry, onClick }: { entry: AuctionCall; onClick?: () => void }) {
-  const { t, lang } = useLang();
-  const isPass = entry.call.type === 'pass';
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--surface-3)] px-1.5 py-0.5 text-[0.67rem] font-extrabold leading-none transition hover:border-[var(--accent)]',
-        isPass && 'opacity-55',
-        entry.alert && 'border-[color-mix(in_srgb,var(--gold)_55%,transparent)] bg-[color-mix(in_srgb,var(--gold)_8%,transparent)]'
-      )}
-      title={entry.alert ? t('Conventional call — tap for the meaning', 'Odzywka konwencyjna — dotknij, aby poznać znaczenie') : undefined}
-    >
-      <span className="text-[0.52rem] font-black text-[var(--faint)]">{entry.seat}</span>
-      {callLabel(entry.call, lang)}
-      {entry.alert && <span className="text-[var(--gold)]">!</span>}
-    </button>
-  );
-}
-
 function AuctionHistory({
   calls,
+  dealer,
+  seats,
   selected,
   onSelect,
   lang,
   t
 }: {
   calls: AuctionCall[];
+  dealer: Seat;
+  seats?: Record<Seat, SeatConfig>;
   selected: number | null;
   onSelect: (index: number | null) => void;
   lang: 'en' | 'pl';
   t: (en: string, pl: string) => string;
 }) {
   const entry = selected != null ? calls[selected] : undefined;
+  const entryName = entry ? seats?.[entry.seat]?.name : undefined;
+  const seatOrder = useMemo(() => {
+    const start = Math.max(0, SEATS.indexOf(dealer));
+    return Array.from({ length: 4 }, (_, offset) => SEATS[(start + offset) % 4]!);
+  }, [dealer]);
+  const rows = useMemo(() => {
+    const grid: Array<Array<{ entry: AuctionCall; index: number } | null>> = [];
+    calls.forEach((call, index) => {
+      const row = Math.floor(index / 4);
+      const column = seatOrder.indexOf(call.seat);
+      if (!grid[row]) grid[row] = [null, null, null, null];
+      if (column >= 0) grid[row]![column] = { entry: call, index };
+    });
+    return grid;
+  }, [calls, seatOrder]);
+
   return (
     <>
-      <div className="auction-history">
-        {calls.length === 0 ? (
-          <p className="text-[0.72rem] faint">{t('No calls yet. The dealer opens the auction.', 'Brak odzywek. Rozdający otwiera licytację.')}</p>
-        ) : (
-          calls.map((call, index) => (
-            <CallPill
-              key={`${call.seat}-${index}`}
-              entry={call}
-              onClick={() => onSelect(selected === index ? null : index)}
-            />
-          ))
-        )}
+      <div className="auction-table-wrap">
+        <table className="auction-table">
+          <thead>
+            <tr>
+              {seatOrder.map((seat) => (
+                <th key={seat} scope="col" className={cn(dealer === seat && 'dealer')}>
+                  <span className="auction-seat">
+                    {seat}
+                    {dealer === seat && (
+                      <span
+                        className="dealer-mark"
+                        title={t('Dealer', 'Rozdający')}
+                        aria-label={t('Dealer', 'Rozdający')}
+                      />
+                    )}
+                  </span>
+                  {seats?.[seat]?.name ? (
+                    <span className="auction-seat-name" title={seats[seat]!.name}>{seats[seat]!.name}</span>
+                  ) : null}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="auction-blank">
+                  {t('No calls yet. The dealer opens the auction.', 'Brak odzywek. Rozdający otwiera licytację.')}
+                </td>
+              </tr>
+            ) : (
+              rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, column) => (
+                    <td key={column}>
+                      {cell ? (
+                        <button
+                          type="button"
+                          className={cn(
+                            'auction-call',
+                            cell.entry.call.type === 'pass' && 'pass',
+                            cell.entry.alert && 'alert',
+                            selected === cell.index && 'selected'
+                          )}
+                          onClick={() => onSelect(selected === cell.index ? null : cell.index)}
+                          aria-pressed={selected === cell.index}
+                          title={t('Tap for the explanation', 'Dotknij, aby zobaczyć wyjaśnienie')}
+                          aria-label={`${cell.entry.seat}${seats?.[cell.entry.seat]?.name ? ` · ${seats[cell.entry.seat]!.name}` : ''}: ${callLabel(cell.entry.call, lang)}`}
+                        >
+                          {callLabel(cell.entry.call, lang)}
+                          {cell.entry.alert && <span className="auction-alert" aria-hidden="true">!</span>}
+                        </button>
+                      ) : null}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
       {entry && (
         <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2.5 text-[0.73rem] leading-relaxed">
           <div className="mb-1 flex items-center gap-1.5">
-            <span className="font-extrabold">{entry.seat} · {callLabel(entry.call, lang)}</span>
+            <span className="font-extrabold">
+              {entry.seat}{entryName ? ` · ${entryName}` : ''} · {callLabel(entry.call, lang)}
+            </span>
             {entry.alert
               ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
               : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
             <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => onSelect(null)} aria-label={t('Close', 'Zamknij')}><X size={13} /></button>
           </div>
-          <p className="muted">
+          <p className="text-[0.58rem] font-black uppercase tracking-wider text-[var(--faint)]">{t('Why this call?', 'Dlaczego ta odzywka?')}</p>
+          <p className="mt-0.5 muted">
             {lang === 'pl'
               ? entry.explanationPl ?? entry.explanation ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')
               : entry.explanation ?? entry.explanationPl ?? t('No explanation recorded.', 'Brak zapisanego wyjaśnienia.')}
@@ -734,6 +784,8 @@ export function GameTable({ room }: { room: RoomView }) {
           </div>
           <AuctionHistory
             calls={currentCalls}
+            dealer={board.dealer}
+            seats={room.seats}
             selected={selectedCall}
             onSelect={setSelectedCall}
             lang={lang}
@@ -775,6 +827,8 @@ export function GameTable({ room }: { room: RoomView }) {
 
           <AuctionHistory
             calls={currentCalls}
+            dealer={board.dealer}
+            seats={room.seats}
             selected={selectedCall}
             onSelect={setSelectedCall}
             lang={lang}
