@@ -211,7 +211,7 @@ function AuctionHistory({
             </span>
             {entry.alert
               ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
-              : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
+              : <span className="chip !py-0 !text-[0.55rem]">{t('No alert', 'Bez alertu')}</span>}
             <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => onSelect(null)} aria-label={t('Close', 'Zamknij')}><X size={13} /></button>
           </div>
           <p className="text-[0.58rem] font-black uppercase tracking-wider text-[var(--faint)]">{t('Why this call?', 'Dlaczego ta odzywka?')}</p>
