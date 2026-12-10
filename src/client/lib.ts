@@ -2,7 +2,33 @@ import type { Call, Card, Contract, Seat, Strain, Suit, Vulnerability } from '..
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
 import type { Lang } from './i18n';
 
-export const SUIT_ORDER: Suit[] = ['S', 'H', 'C', 'D'];
+const BLACK_SUITS: Suit[] = ['S', 'C'];
+const RED_SUITS: Suit[] = ['H', 'D'];
+
+function alternatingSuitOrder(cards: Card[]): Suit[] {
+  const present = new Set(cards.map((card) => card.suit));
+  const black = BLACK_SUITS.filter((suit) => present.has(suit));
+  const red = RED_SUITS.filter((suit) => present.has(suit));
+  if (black.length === 0) return red;
+  if (red.length === 0) return black;
+
+  // Start with the larger colour group so the visible suits alternate as
+  // often as possible. With an equal split, spades lead.
+  const startBlack = black.length !== red.length
+    ? black.length > red.length
+    : present.has('S');
+  const order: Suit[] = [];
+  let blackIndex = 0;
+  let redIndex = 0;
+  let wantBlack = startBlack;
+  while (blackIndex < black.length || redIndex < red.length) {
+    const pickBlack = wantBlack ? blackIndex < black.length : redIndex >= red.length;
+    if (pickBlack) order.push(black[blackIndex++]!);
+    else order.push(red[redIndex++]!);
+    wantBlack = !wantBlack;
+  }
+  return order;
+}
 
 export const STRAIN_LABEL: Record<Strain, string> = {
   C: '♣',
@@ -37,8 +63,9 @@ export function cardLabel(card: Card, short = false): string {
 }
 
 export function sortCards(cards: Card[]): Card[] {
+  const order = alternatingSuitOrder(cards);
   return [...cards].sort((a, b) => {
-    const suitDiff = SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit);
+    const suitDiff = order.indexOf(a.suit) - order.indexOf(b.suit);
     if (suitDiff !== 0) return suitDiff;
     return b.rank - a.rank;
   });
