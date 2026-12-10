@@ -15,10 +15,10 @@ import {
   Loader2,
   Menu,
   MessageCircle,
-  Play,
   Settings,
   Sparkles,
   Trophy,
+  Undo2,
   X
 } from 'lucide-react';
 import type { AuctionCall, Card, Call, Seat } from '../../engine/types';
@@ -32,7 +32,6 @@ import {
   botLevelLabel,
   callLabel,
   cardKey,
-  cardLabel,
   cn,
   contractLabel,
   isVulnerableFor,
@@ -229,6 +228,7 @@ function AuctionHistory({
 export function GameTable({ room }: { room: RoomView }) {
   const navigate = useNavigate();
   const playCard = useApp((state) => state.playCard);
+  const undoPlay = useApp((state) => state.undoPlay);
   const call = useApp((state) => state.call);
   const requestHint = useApp((state) => state.requestHint);
   const hint = useApp((state) => state.hint);
@@ -249,10 +249,11 @@ export function GameTable({ room }: { room: RoomView }) {
   const [claimOpen, setClaimOpen] = useState(false);
   const [concedeOpen, setConcedeOpen] = useState(false);
   const [selectedCall, setSelectedCall] = useState<number | null>(null);
-  const [selected, setSelected] = useState<{ card: Card; asDummy: boolean } | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [claimTricks, setClaimTricks] = useState(0);
   const [trickReveal, setTrickReveal] = useState<{ count: number; winner: Seat; phase: 'hold' | 'collect' } | null>(null);
   const lastTrickCount = useRef(0);
+  const playLock = useRef(false);
 
   const storeFriends = useApp((state) => state.friends);
   const game = room.game;
@@ -309,12 +310,12 @@ export function GameTable({ room }: { room: RoomView }) {
   const onlineFriends = storeFriends.filter((friend) => friend.online);
 
   useEffect(() => {
-    setSelected(null);
-  }, [play?.currentPlayer, play?.tricks.length, board?.status]);
-
-  useEffect(() => {
     setSelectedCall(null);
   }, [board?.boardNumber, board?.status]);
+
+  useEffect(() => {
+    playLock.current = false;
+  }, [play?.currentPlayer, play?.tricks.length, board?.status]);
 
   useEffect(() => {
     if (play && play.status === 'playing') setClaimTricks(Math.max(1, 13 - play.tricks.length));
@@ -396,10 +397,6 @@ export function GameTable({ room }: { room: RoomView }) {
   }
 
   const canAct = auctionTurn || playTurn;
-  const selectedLegal = Boolean(
-    selected &&
-      play?.legal.some((card) => card.suit === selected.card.suit && card.rank === selected.card.rank)
-  );
   const hintKeys = new Set((hint?.cards ?? []).map((entry) => cardKey(entry.card)));
   const dummyIsActive = Boolean(play && play.currentPlayer === play.dummy && playTurn);
   const myHand = sortCards(play?.myHand ?? board.myHand ?? []);
@@ -477,17 +474,26 @@ export function GameTable({ room }: { room: RoomView }) {
   })();
 
   const attemptPlay = async (card: Card, asDummy = false) => {
+    if (playLock.current) return;
     if (!playTurn) return;
     if (asDummy && !dummyIsActive) return;
     if (!asDummy && !mainHandActive) return;
     const isLegal = play?.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
     if (!isLegal) return;
-    if (selected && selected.card.suit === card.suit && selected.card.rank === card.rank) {
-      setSelected(null);
-      await playCard(card, asDummy);
-      return;
+    playLock.current = true;
+    const ok = await playCard(card, asDummy);
+    if (ok) setHint(null);
+    else playLock.current = false;
+  };
+
+  const handleUndo = async () => {
+    if (undoBusy) return;
+    setUndoBusy(true);
+    try {
+      await undoPlay();
+    } finally {
+      setUndoBusy(false);
     }
-    setSelected({ card, asDummy });
   };
 
   const chooseCall = async (choice: Call) => {
@@ -608,7 +614,6 @@ export function GameTable({ room }: { room: RoomView }) {
               <div className="hand dummy-hand">
                 {dummyHand.map((card, index) => {
                   const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
-                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
                   return (
                     <PlayingCard
                       key={cardKey(card)}
@@ -618,7 +623,6 @@ export function GameTable({ room }: { room: RoomView }) {
                       dimmed={dummyIsActive && !isLegal}
                       inactive={!dummyIsActive}
                       hinted={hintKeys.has(cardKey(card))}
-                      selected={isSelected}
                       onClick={() => void attemptPlay(card, true)}
                     />
                   );
@@ -930,11 +934,7 @@ export function GameTable({ room }: { room: RoomView }) {
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                {selected ? (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void attemptPlay(selected.card, selected.asDummy)}>
-                    <Play size={13} /> {t('Play', 'Zagraj')} {cardLabel(selected.card)}
-                  </button>
-                ) : handIsActive ? (
+                {handIsActive ? (
                   <span className="turn-indicator"><span className="badge-dot online" /> {t('Your turn', 'Twoja kolej')}</span>
                 ) : null}
               </div>
@@ -969,7 +969,6 @@ export function GameTable({ room }: { room: RoomView }) {
               <div className="hand fan">
                 {mainHand.map((card, index) => {
                   const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
-                  const isSelected = selected?.card.suit === card.suit && selected.card.rank === card.rank;
                   return (
                     <PlayingCard
                       key={cardKey(card)}
@@ -979,7 +978,6 @@ export function GameTable({ room }: { room: RoomView }) {
                       dimmed={mainHandActive && !isLegal}
                       inactive={!mainHandActive}
                       hinted={hintKeys.has(cardKey(card))}
-                      selected={isSelected}
                       onClick={() => void attemptPlay(card, false)}
                     />
                   );
@@ -988,6 +986,18 @@ export function GameTable({ room }: { room: RoomView }) {
             )}
 
             <div className="action-bar">
+              {!spectator && play.status === 'playing' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void handleUndo()}
+                  disabled={!play.canUndo || undoBusy}
+                  title={t('Take back your last card', 'Cofnij swoją ostatnią kartę')}
+                >
+                  {undoBusy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
+                  {t('Undo', 'Cofnij')}
+                </button>
+              )}
               {!spectator && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => void requestHint()} disabled={!canAct || hintLoading}>
                   {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
@@ -1026,7 +1036,7 @@ export function GameTable({ room }: { room: RoomView }) {
                     className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2 text-left hover:border-[var(--accent)]"
                     onClick={() => {
                       const isDummy = play?.currentPlayer === play?.dummy;
-                      setSelected({ card: entry.card, asDummy: Boolean(isDummy) });
+                      void attemptPlay(entry.card, Boolean(isDummy));
                     }}
                   >
                     <PlayingCard card={entry.card} style={{ '--card-w': '1.9rem' } as CSSProperties} />

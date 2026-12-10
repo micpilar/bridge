@@ -304,6 +304,10 @@ io.on('connection', (socket) => {
     callback?.(roomManager!.playCard(socket, payload.card, Boolean(payload.asDummy)));
   });
 
+  socket.on('play:undo', (callback) => {
+    callback?.(roomManager!.undoPlay(socket));
+  });
+
   socket.on('play:claim', (payload, callback) => {
     callback?.(roomManager!.claim(socket, payload.tricks));
   });

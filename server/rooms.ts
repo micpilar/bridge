@@ -76,6 +76,13 @@ interface Member {
   spectator: boolean;
 }
 
+interface UndoSnapshot {
+  match: MatchState;
+  /** Human seat allowed to take this snapshot back. */
+  owner: Seat;
+  boardIndex: number;
+}
+
 interface Room {
   code: string;
   name: string;
@@ -91,6 +98,9 @@ interface Room {
   spectators: Map<string, Member>;
   members: Map<string, Member>;
   match: MatchState | null;
+  /** One human against three bots. No turn clock and undo always works. */
+  versusBots: boolean;
+  undo: UndoSnapshot | null;
   chat: ChatMessage[];
   timer: ReturnType<typeof setTimeout> | null;
   auctionDeadline: number | null;
@@ -236,6 +246,14 @@ export class RoomManager {
     );
   }
 
+  private canUndo(room: Room, viewerSeat: Seat | null, board: MatchState['boards'][number]): boolean {
+    const snapshot = room.undo;
+    if (!snapshot || !viewerSeat) return false;
+    if (snapshot.owner !== viewerSeat) return false;
+    if (snapshot.boardIndex !== board.index) return false;
+    return board.status === 'play' && board.play?.status === 'playing';
+  }
+
   private buildBoardView(match: MatchState, viewerSeat: Seat | null, room: Room): BoardView | null {
     const board = currentBoard(match);
     if (!board) return null;
@@ -293,6 +311,7 @@ export class RoomManager {
               viewerSeat && this.controllerFor(room, board.play, board.play.dummy) === viewerSeat
             ),
             controllable,
+            canUndo: this.canUndo(room, viewerSeat, board),
             legal
           }
         : null,
@@ -428,6 +447,8 @@ export class RoomManager {
       spectators: new Map(),
       members: new Map(),
       match: null,
+      versusBots: false,
+      undo: null,
       chat: [],
       timer: null,
       auctionDeadline: null,
@@ -730,6 +751,8 @@ export class RoomManager {
       rng: Math.random
     });
     room.status = 'playing';
+    room.versusBots = SEATS.filter((seat) => room.seats[seat].kind === 'human').length === 1;
+    room.undo = null;
     room.finalized = false;
     room.auctionDeadline = null;
     room.playDeadline = null;
@@ -792,7 +815,7 @@ export class RoomManager {
       return { ok: false, error: 'That card is not in the hand.' };
     }
     try {
-      room.match = applyCardPlay(room.match, actingSeat, card);
+      this.applyPlay(room, actingSeat, card, seat);
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Illegal card.' };
     }
@@ -800,6 +823,49 @@ export class RoomManager {
     this.broadcast(room);
     this.schedule(room);
     return { ok: true };
+  }
+
+  undoPlay(socket: TypedSocket): { ok: boolean; error?: string } {
+    const room = this.roomOf(socket);
+    if (!room || !room.match) return { ok: false, error: 'No active match.' };
+    const seat = this.seatOfMember(room, socket);
+    if (!seat) return { ok: false, error: 'Spectators cannot undo.' };
+    const snapshot = room.undo;
+    if (!snapshot) return { ok: false, error: 'There is no card to undo.' };
+    if (snapshot.owner !== seat) return { ok: false, error: 'You can undo only your own card.' };
+    const board = currentBoard(room.match);
+    if (
+      !board ||
+      board.index !== snapshot.boardIndex ||
+      board.status !== 'play' ||
+      board.play?.status !== 'playing'
+    ) {
+      return { ok: false, error: 'Undo is no longer available.' };
+    }
+    room.match = snapshot.match;
+    room.undo = null;
+    room.updatedAt = now();
+    this.clearTimer(room);
+    room.auctionDeadline = null;
+    room.playDeadline = null;
+    this.broadcast(room);
+    this.schedule(room);
+    return { ok: true };
+  }
+
+  private applyPlay(room: Room, actingSeat: Seat, card: Card, undoOwner: Seat | null): void {
+    if (!room.match) return;
+    const board = currentBoard(room.match);
+    const boardIndex = board?.index ?? -1;
+    const snapshot = undoOwner ? structuredClone(room.match) : null;
+    room.match = applyCardPlay(room.match, actingSeat, card);
+    if (snapshot && undoOwner) {
+      room.undo = { match: snapshot, owner: undoOwner, boardIndex };
+    } else if (!room.versusBots) {
+      // In a game with other people the undo window closes as soon as anyone
+      // else puts a card on the table.
+      room.undo = null;
+    }
   }
 
   claim(socket: TypedSocket, tricks: number): { ok: boolean; error?: string } {
@@ -816,6 +882,7 @@ export class RoomManager {
     const remaining = 13 - play.tricks.length;
     if (tricks < 0 || tricks > remaining) return { ok: false, error: 'Invalid number of tricks.' };
     room.match = applyClaim(room.match, seat, tricks, true);
+    room.undo = null;
     room.updatedAt = now();
     this.broadcast(room);
     this.schedule(room);
@@ -831,6 +898,7 @@ export class RoomManager {
     if (!board?.play) return { ok: false, error: 'Play is not active.' };
     const by = seat === board.play.dummy ? board.play.declarer : seat;
     room.match = applyConcede(room.match, by);
+    room.undo = null;
     room.updatedAt = now();
     this.broadcast(room);
     this.schedule(room);
@@ -918,6 +986,7 @@ export class RoomManager {
     }
     room.status = 'lobby';
     room.match = null;
+    room.undo = null;
     room.finalized = false;
     room.chat = [];
     room.auctionDeadline = null;
@@ -938,6 +1007,7 @@ export class RoomManager {
       return;
     }
     room.match = advanceMatch(room.match, Math.random);
+    room.undo = null;
     room.auctionDeadline = null;
     room.playDeadline = null;
     if (room.match.status === 'finished') {
@@ -964,7 +1034,7 @@ export class RoomManager {
     if (!board) return;
 
     if (board.status === 'scored') {
-      room.playDeadline = now() + 5500;
+      if (!room.versusBots) room.playDeadline = now() + 5500;
       room.timer = setTimeout(() => {
         if (this.rooms.get(room.code)?.match?.status === 'finished') {
           this.finishRoom(room);
@@ -982,6 +1052,9 @@ export class RoomManager {
         room.timer = setTimeout(() => this.botBid(room, bidder), 800 + Math.random() * 900);
         return;
       }
+      // Games against bots have no turn clock: the human may think as long as
+      // they like. Only human-vs-human tables keep the deadline and auto-pass.
+      if (room.versusBots) return;
       const connected = config.connected;
       const delay = connected ? 45_000 : 12_000;
       room.auctionDeadline = now() + delay;
@@ -1000,6 +1073,7 @@ export class RoomManager {
         room.timer = setTimeout(() => this.botPlay(room), 700 + Math.random() * 700);
         return;
       }
+      if (room.versusBots) return;
       const connected = controllerConfig.connected;
       const delay = connected ? 45_000 : 12_000;
       room.playDeadline = now() + delay;
@@ -1049,12 +1123,12 @@ export class RoomManager {
         : room.seats[seat].level ?? room.botLevel;
     try {
       const card = chooseCard(play, seat, { level: controllerLevel, rng: Math.random });
-      room.match = applyCardPlay(room.match, seat, card);
+      this.applyPlay(room, seat, card, null);
     } catch {
       const card = legalCards(play, seat)[0];
       if (card) {
         try {
-          room.match = applyCardPlay(room.match, seat, card);
+          this.applyPlay(room, seat, card, null);
         } catch {
           return;
         }
@@ -1091,7 +1165,7 @@ export class RoomManager {
     if (legal.length === 0) return;
     const card = [...legal].sort((a, b) => a.rank - b.rank)[0]!;
     try {
-      room.match = applyCardPlay(room.match, seat, card);
+      this.applyPlay(room, seat, card, null);
       this.broadcast(room);
       this.schedule(room);
     } catch {
@@ -1103,6 +1177,7 @@ export class RoomManager {
     if (!room.match) return;
     room.status = 'finished';
     room.match.status = 'finished';
+    room.undo = null;
     room.auctionDeadline = null;
     room.playDeadline = null;
     this.clearTimer(room);

@@ -85,6 +85,7 @@ interface AppStore {
   nextBoard: () => void;
   call: (call: Call) => Promise<boolean>;
   playCard: (card: Card, asDummy?: boolean) => Promise<boolean>;
+  undoPlay: () => Promise<boolean>;
   claim: (tricks: number) => Promise<void>;
   concede: () => Promise<void>;
   sendChat: (text: string, emote?: boolean) => void;
@@ -414,6 +415,20 @@ export const useApp = create<AppStore>((set, get) => {
         return true;
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Illegal card.', 'error');
+        return false;
+      }
+    },
+
+    undoPlay: async () => {
+      try {
+        const result = await ackPromise<{ ok: boolean; error?: string }>('play:undo');
+        if (!result.ok) {
+          notify(result.error ?? 'Cannot undo.', 'error');
+          return false;
+        }
+        return true;
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Cannot undo.', 'error');
         return false;
       }
     },

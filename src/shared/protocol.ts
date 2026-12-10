@@ -79,6 +79,8 @@ export interface PlayView {
   playingDeclarerHand: boolean;
   canControlDummy: boolean;
   controllable: boolean;
+  /** True when this viewer may take back their most recent card. */
+  canUndo: boolean;
   legal: Card[];
 }
 
@@ -238,6 +240,7 @@ export interface ClientToServerEvents {
   'room:next': () => void;
   'auction:call': (payload: { call: Call }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:card': (payload: { card: Card; asDummy?: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:undo': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:concede': () => void;
   'chat:send': (payload: { text: string; emote?: boolean }) => void;
