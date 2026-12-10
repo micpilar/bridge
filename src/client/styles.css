@@ -521,6 +521,25 @@ a {
   box-shadow: var(--shadow-sm);
 }
 
+.segmented.segmented-equal {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.segmented.segmented-equal button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0.4rem 0.35rem;
+  font-size: 0.7rem;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

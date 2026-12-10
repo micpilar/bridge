@@ -2,7 +2,7 @@ import type { Call, Card, Contract, Seat, Strain, Suit, Vulnerability } from '..
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
 import type { Lang } from './i18n';
 
-export const SUIT_ORDER: Suit[] = ['S', 'H', 'D', 'C'];
+export const SUIT_ORDER: Suit[] = ['S', 'H', 'C', 'D'];
 
 export const STRAIN_LABEL: Record<Strain, string> = {
   C: '♣',

@@ -108,7 +108,7 @@ export function CreateRoomModal({
             </label>
             <div className="field">
               <span className="field-label">{t('Visibility', 'Widoczność')}</span>
-              <div className="segmented w-full justify-center">
+              <div className="segmented segmented-equal w-full">
                 <button type="button" className={cn('flex-1', visibility === 'public' && 'active')} onClick={() => setVisibility('public')}>
                   <Globe2 size={13} className="mr-1 inline" /> {t('Public', 'Publiczny')}
                 </button>
@@ -123,7 +123,7 @@ export function CreateRoomModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="field">
             <span className="field-label">{t('Scoring', 'Punktacja')}</span>
-            <div className="segmented w-full">
+            <div className="segmented segmented-equal w-full">
               {(['chicago', 'rubber', 'single'] as ScoringMode[]).map((mode) => (
                 <button key={mode} type="button" className={cn('flex-1', scoring === mode && 'active')} onClick={() => setScoring(mode)}>
                   {scoringLabel(mode, lang)}
@@ -140,7 +140,7 @@ export function CreateRoomModal({
           </div>
           <div className="field">
             <span className="field-label">{t('Bot strength', 'Poziom botów')}</span>
-            <div className="segmented w-full">
+            <div className="segmented segmented-equal w-full">
               {(['friendly', 'club', 'expert'] as BotLevel[]).map((botLevel) => (
                 <button key={botLevel} type="button" className={cn('flex-1', level === botLevel && 'active')} onClick={() => setLevel(botLevel)}>
                   {botLevelLabel(botLevel, lang)}
