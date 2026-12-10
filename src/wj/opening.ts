@@ -64,13 +64,14 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
       return suggestions;
     }
 
-    if (sixCard) {
+    if (sixCard && sixCard.suit !== 'C') {
       const suit = sixCard.suit;
-      // The WJ weak two denies four cards in the other major.
+      // WJ Mini has weak twos only in diamonds, hearts and spades. 2♣ is
+      // reserved for the strong Acol opening, so a six-card club suit passes.
       const deniedMajor: Suit | null = suit === 'D' ? null : suit === 'H' ? 'S' : 'H';
       const hasFourInDenied = deniedMajor ? suitLength(hand, deniedMajor) >= 4 : shape.S >= 4 || shape.H >= 4;
       const isMajorSuit = suit === 'H' || suit === 'S';
-      if (!hasFourInDenied && (!isMajorSuit || hcp <= 11)) {
+      if (hcp >= 7 && !hasFourInDenied && (!isMajorSuit || hcp <= 11)) {
         suggestions.push(
           make(bid(2, suit), 5, `2${suit}-weak`, `2${suit} — weak two: 7–10(11) HCP and a six-card suit${suit === 'D' ? ', denying a four-card major' : suit === 'H' ? ', denying four spades' : ', denying four hearts'}.`, `2${suit} — słabe dwa: 7–10(11) PC i sześciokartowy kolor${suit === 'D' ? ', bez czwórki starszej' : suit === 'H' ? ', bez czterech pików' : ', bez czterech kierów'}.`, false, 0.85)
         );

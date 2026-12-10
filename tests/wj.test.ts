@@ -96,6 +96,19 @@ describe('WJ opening chart', () => {
     expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'S' });
   });
 
+  it('never treats a six-card club suit as a weak two', () => {
+    const cards = hand({ S: '32', H: '43', D: '432', C: 'AKQ982' });
+    const suggestions = suggestBids({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
+    expect(suggestions.some((suggestion) => suggestion.call.type === 'bid' && suggestion.call.strain === 'C')).toBe(false);
+    expect(suggestions[0]?.call).toEqual({ type: 'pass' });
+  });
+
+  it('does not open a six-card weak two with only six points', () => {
+    const cards = hand({ S: 'KQJ982', H: '32', D: '432', C: '432' });
+    const suggestions = suggestBids({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
+    expect(suggestions.some((suggestion) => suggestion.call.type === 'bid' && suggestion.call.level === 2)).toBe(false);
+  });
+
   it('passes a shapeless 8-count', () => {
     const cards = hand({ S: '432', H: '432', D: '432', C: 'J432' });
     const suggestion = topCall({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
