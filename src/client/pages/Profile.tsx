@@ -70,11 +70,11 @@ export function ProfilePage() {
         body: JSON.stringify({ displayName: name, username })
       });
       const data = (await response.json()) as { profile?: typeof profile; error?: string };
-      if (!response.ok || !data.profile) throw new Error(data.error ?? 'Could not save the profile.');
+      if (!response.ok || !data.profile) throw new Error(data.error ?? t('Could not save the profile.', 'Nie udało się zapisać profilu.'));
       setProfile(data.profile);
       notify(t('Profile updated.', 'Profil zaktualizowany.'), 'success');
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not save the profile.', 'error');
+      notify(error instanceof Error ? error.message : t('Could not save the profile.', 'Nie udało się zapisać profilu.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -130,7 +130,7 @@ export function ProfilePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="section-label">{t('Achievements', 'Osiągnięcia')}</p>
-                <h2 className="display-md mt-0.5">{t('Little milestones', 'Małe kamienie milowe')}</h2>
+                <h2 className="display-md mt-0.5">{t('Little milestones', 'Drobne sukcesy')}</h2>
               </div>
               {profile && <span className="chip gold">{earned}/{achievements.length}</span>}
             </div>
@@ -180,18 +180,18 @@ export function ProfilePage() {
                   {history.map((game) => (
                     <div key={game.id} className="py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[0.78rem] font-extrabold">{scoringLabel(game.mode)}</span>
+                        <span className="text-[0.78rem] font-extrabold">{scoringLabel(game.mode, lang)}</span>
                         <span className="text-[0.68rem] faint">{formatDate(game.playedAt, lang)}</span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-[0.7rem] muted">
-                        <span className="truncate">{game.winner === 'NS' || game.winner === 'EW' ? `${sideLabel(game.winner)} ${t('won', 'wygrali')}` : t('Tie', 'Remis')} · {game.scores.NS} : {game.scores.EW}</span>
+                        <span className="truncate">{game.winner === 'NS' || game.winner === 'EW' ? `${sideLabel(game.winner, lang)} ${t('won', 'wygrali')}` : t('Tie', 'Remis')} · {game.scores.NS} : {game.scores.EW}</span>
                         {game.ratingDelta != null && (
                           <span className={cn('font-extrabold', game.ratingDelta >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger)]')}>
                             {game.ratingDelta >= 0 ? '+' : ''}{game.ratingDelta} Elo
                           </span>
                         )}
                       </div>
-                      {game.opponents.length > 0 && <p className="mt-0.5 truncate text-[0.63rem] faint">{t('With', 'Z')}: {game.opponents.join(', ')}</p>}
+                      {game.opponents.length > 0 && <p className="mt-0.5 truncate text-[0.63rem] faint">{t('With', 'Razem z')}: {game.opponents.join(', ')}</p>}
                     </div>
                   ))}
                 </div>
@@ -205,14 +205,14 @@ export function ProfilePage() {
             <p className="section-label">{t('Display name', 'Nazwa wyświetlana')}</p>
             <div className="mt-2 space-y-3">
               <label className="field">
-                <span className="field-label">{t('Name at the table', 'Imię przy stole')}</span>
+                <span className="field-label">{t('Name at the table', 'Nazwa przy stole')}</span>
                 <input className="input" value={name} maxLength={28} onChange={(event) => setName(event.target.value)} />
               </label>
               {profile && (
                 <label className="field">
                   <span className="field-label">{t('Username', 'Nazwa użytkownika')}</span>
                   <input className="input" value={username} maxLength={20} onChange={(event) => setUsername(event.target.value)} />
-                  <span className="text-[0.63rem] faint">{t('Friends find you by this handle. For username accounts it is also your login.', 'Znajomi znajdują Cię po tej nazwie. W kontach z nazwą użytkownika to także nazwa logowania.')}</span>
+                  <span className="text-[0.63rem] faint">{t('Friends find you by this handle. For username accounts it is also your login.', 'Znajomi znajdują Cię po tej nazwie. W kontach z nazwą użytkownika służy ona także do logowania.')}</span>
                 </label>
               )}
               <button type="button" className="btn btn-primary btn-sm w-full" onClick={() => (profile ? void saveAccount() : saveGuestName())} disabled={busy}>
@@ -243,7 +243,7 @@ export function ProfilePage() {
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--surface-3)] text-[var(--faint)]"><UserRound size={15} /></span>
               <div>
                 <p className="text-[0.74rem] font-extrabold">{t('Guest key', 'Klucz gościa')}</p>
-                <p className="text-[0.62rem] faint">{t('Your seat is remembered on this browser. Signing in adds a cross-device identity.', 'Twoje miejsce jest pamiętane w tej przeglądarce. Logowanie dodaje tożsamość między urządzeniami.')}</p>
+                <p className="text-[0.62rem] faint">{t('Your seat is remembered on this browser. Signing in adds a cross-device identity.', 'Twoje miejsce jest zapamiętywane w tej przeglądarce. Logowanie pozwala korzystać z konta na wielu urządzeniach.')}</p>
               </div>
             </div>
           </section>

@@ -54,6 +54,7 @@ export interface ChatMessage {
   seat: Seat | 'spectator' | 'system';
   name: string;
   text: string;
+  textPl?: string;
   emote?: boolean;
   at: number;
 }

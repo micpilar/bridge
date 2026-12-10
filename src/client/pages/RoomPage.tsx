@@ -24,7 +24,7 @@ export function RoomPage() {
   useEffect(() => {
     if (!clean) {
       setState('failed');
-      setFailure(t('There is no room code in this link.', 'Ten link nie zawiera kodu pokoju.'));
+      setFailure(t('There is no room code in this link.', 'Ten link nie zawiera kodu stołu.'));
       return;
     }
     if (room?.code === clean) {

@@ -368,10 +368,10 @@ export function genericExplanation(call: Call, hand: Card[]): { text: string; te
     return { text: 'Pass — no suitable action.', textPl: 'Pas — brak odpowiedniej odzywki.', alert: false };
   }
   if (call.type === 'double') {
-    return { text: 'Double — competitive/takeout.', textPl: 'Kontra — konkurencyjna/obronna.', alert: true };
+    return { text: 'Double — competitive or takeout.', textPl: 'Kontra — konkurencyjna lub wywoławcza.', alert: true };
   }
   if (call.type === 'redouble') {
-    return { text: 'Redouble — strength and penalty interest.', textPl: 'Rekontra — siła i zainteresowanie karną.', alert: true };
+    return { text: 'Redouble — strength and penalty interest.', textPl: 'Rekontra — siła i zainteresowanie kontrą karną.', alert: true };
   }
   const bidCall = call as BidCall;
   const suit = bidCall.strain;
@@ -381,7 +381,7 @@ export function genericExplanation(call: Call, hand: Card[]): { text: string; te
   const length = suitLength(hand, suit);
   return {
     text: `${bidCall.level}${suit} — natural, ${length}-card suit.`,
-    textPl: `${bidCall.level}${suit} — naturalne, kolor ${length}-kartowy.`,
+    textPl: `${bidCall.level}${suit} — odzywka naturalna: kolor ${length}-kartowy.`,
     alert: false
   };
 }

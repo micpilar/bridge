@@ -87,24 +87,24 @@ export function blackwoodResponseSuggestions(analysis: Analysis): BidSuggestion[
   const queen = trump ? analysis.hand.some((card) => card.suit === trump && card.rank === 12) : false;
   const sk = sideKings(analysis.hand, trump);
   if (values === 0 || values === 3) {
-    return [make(bid(5, 'C'), 5, 'blackwood-0-3', '5♣ — Blackwood response: 0 or 3 of the five values (four aces plus the trump king).', '5♣ — odpowiedź Blackwooda: 0 lub 3 z pięciu wartości (cztery asy plus król atu).', true, 0.95)];
+    return [make(bid(5, 'C'), 5, 'blackwood-0-3', '5♣ — Blackwood response: 0 or 3 of the five values (four aces plus the trump king).', '5♣ — odpowiedź Blackwooda: 0 lub 3 wartości z pięciu (cztery asy plus król atu).', true, 0.95)];
   }
   if (values === 1 || values === 4) {
-    return [make(bid(5, 'D'), 5, 'blackwood-1-4', '5♦ — Blackwood response: 1 or 4 of the five values.', '5♦ — odpowiedź Blackwooda: 1 lub 4 z pięciu wartości.', true, 0.95)];
+    return [make(bid(5, 'D'), 5, 'blackwood-1-4', '5♦ — Blackwood response: 1 or 4 of the five values.', '5♦ — odpowiedź Blackwooda: 1 lub 4 wartości z pięciu.', true, 0.95)];
   }
   if (!queen) {
-    return [make(bid(5, 'H'), 5, 'blackwood-2-noQ', '5♥ — Blackwood response: 2 of the five values, without the trump queen.', '5♥ — odpowiedź Blackwooda: 2 z pięciu wartości, bez damy atu.', true, 0.95)];
+    return [make(bid(5, 'H'), 5, 'blackwood-2-noQ', '5♥ — Blackwood response: 2 of the five values, without the trump queen.', '5♥ — odpowiedź Blackwooda: 2 wartości z pięciu, bez damy atu.', true, 0.95)];
   }
   if (sk === 0) {
-    return [make(bid(5, 'S'), 5, 'blackwood-2-Q', '5♠ — Blackwood response: 2 of the five values with the trump queen, no side king.', '5♠ — odpowiedź Blackwooda: 2 z pięciu wartości z damą atu, bez bocznego króla.', true, 0.95)];
+    return [make(bid(5, 'S'), 5, 'blackwood-2-Q', '5♠ — Blackwood response: 2 of the five values with the trump queen, no side king.', '5♠ — odpowiedź Blackwooda: 2 wartości z pięciu z damą atu, bez bocznego króla.', true, 0.95)];
   }
   if (sk === 1) {
-    return [make(bid(5, 'NT'), 5, 'blackwood-2-Q-1', '5NT — Blackwood response: 2 of the five values, trump queen and 1 side king.', '5BA — odpowiedź Blackwooda: 2 z pięciu wartości, dama atu i 1 boczny król.', true, 0.95)];
+    return [make(bid(5, 'NT'), 5, 'blackwood-2-Q-1', '5NT — Blackwood response: 2 of the five values, trump queen and 1 side king.', '5BA — odpowiedź Blackwooda: 2 wartości z pięciu, dama atu i jeden boczny król.', true, 0.95)];
   }
   if (sk === 2) {
-    return [make(bid(6, 'C'), 5, 'blackwood-2-Q-2', '6♣ — Blackwood response: 2 of the five values, trump queen and 2 side kings.', '6♣ — odpowiedź Blackwooda: 2 z pięciu wartości, dama atu i 2 boczne króle.', true, 0.95)];
+    return [make(bid(6, 'C'), 5, 'blackwood-2-Q-2', '6♣ — Blackwood response: 2 of the five values, trump queen and 2 side kings.', '6♣ — odpowiedź Blackwooda: 2 wartości z pięciu, dama atu i dwa boczne króle.', true, 0.95)];
   }
-  return [make(bid(6, 'D'), 5, 'blackwood-2-Q-3', '6♦ — Blackwood response: 2 of the five values, trump queen and 3 side kings.', '6♦ — odpowiedź Blackwooda: 2 z pięciu wartości, dama atu i 3 boczne króle.', true, 0.95)];
+  return [make(bid(6, 'D'), 5, 'blackwood-2-Q-3', '6♦ — Blackwood response: 2 of the five values, trump queen and 3 side kings.', '6♦ — odpowiedź Blackwooda: 2 wartości z pięciu, dama atu i trzy boczne króle.', true, 0.95)];
 }
 
 /** The asker's continuation after a 4♦/4♥ Gerber response. */
@@ -141,7 +141,7 @@ export function gerberKingResponseSuggestions(analysis: Analysis): BidSuggestion
     { level: 5, strain: 'S' }
   ];
   const answer = answers[Math.min(k, 4)]!;
-  return [make(bid(answer.level, answer.strain), 5, `gerber-kings-${k}`, `${answer.level}${answer.strain} — Gerber king response: ${Math.min(k, 4)} king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź na pytanie o króle: ${Math.min(k, 4)} król${k === 1 ? '' : 'i'}.`, true, 0.95)];
+  return [make(bid(answer.level, answer.strain), 5, `gerber-kings-${k}`, `${answer.level}${answer.strain} — Gerber king response: ${Math.min(k, 4)} king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź na pytanie o króle: ${k === 1 ? '1 król' : k >= 2 && k <= 4 ? `${Math.min(k, 4)} króle` : '0 króli'}.`, true, 0.95)];
 }
 
 /** The asker's continuation after a 5♣/5♦ Blackwood response. */
@@ -180,7 +180,7 @@ export function blackwoodKingResponse(analysis: Analysis): BidSuggestion[] {
     { level: 6, strain: 'S' }
   ];
   const answer = answers[Math.min(Math.max(k, 0), 4)]!;
-  return [make(bid(answer.level, answer.strain), 5, `hoyt-${k}`, `${answer.level}${answer.strain} — Hoyt response: ${Math.min(Math.max(k, 0), 4)} side king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź Hoyta: ${Math.min(Math.max(k, 0), 4)} boczny${k === 1 ? ' król' : 'e króle'}.`, true, 0.9)];
+  return [make(bid(answer.level, answer.strain), 5, `hoyt-${k}`, `${answer.level}${answer.strain} — Hoyt response: ${Math.min(Math.max(k, 0), 4)} side king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź Hoyta: ${k === 1 ? '1 boczny król' : k === 0 ? '0 bocznych króli' : `${k} boczne króle`}.`, true, 0.9)];
 }
 
 export function slamResponseSuggestions(ctx: BidContext, analysis: Analysis): BidSuggestion[] | null {

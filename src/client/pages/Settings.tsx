@@ -4,7 +4,7 @@ import { Check, Globe2, Info, Moon, RefreshCw, ShieldCheck, Smartphone, Sun, Use
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { useTheme } from '../theme';
-import { cn } from '../lib';
+import { cn, botLevelLabel, scoringLabel } from '../lib';
 
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -116,7 +116,7 @@ export function SettingsPage() {
               <div className="segmented w-full">
                 {(['chicago', 'rubber', 'single'] as const).map((mode) => (
                   <button key={mode} type="button" className={cn('flex-1', defaultScoring === mode && 'active')} onClick={() => setDefaultScoring(mode)}>
-                    {mode === 'chicago' ? 'Chicago' : mode === 'rubber' ? 'Rubber' : t('Single', 'Jedno')}
+                    {scoringLabel(mode, lang)}
                   </button>
                 ))}
               </div>
@@ -126,13 +126,13 @@ export function SettingsPage() {
               <div className="segmented w-full">
                 {(['friendly', 'club', 'expert'] as const).map((level) => (
                   <button key={level} type="button" className={cn('flex-1', defaultBot === level && 'active')} onClick={() => setDefaultBot(level)}>
-                    {level === 'friendly' ? t('Friendly', 'Towarzyski') : level === 'club' ? t('Club', 'Klubowy') : t('Expert', 'Ekspert')}
+                    {botLevelLabel(level, lang)}
                   </button>
                 ))}
               </div>
             </div>
             <button type="button" className="btn btn-secondary btn-sm w-full" onClick={saveDefaults}>
-              <Check size={14} /> {t('Save defaults', 'Zapisz domyślne')}
+              <Check size={14} /> {t('Save defaults', 'Zapisz ustawienia domyślne')}
             </button>
           </div>
         </section>
@@ -146,7 +146,7 @@ export function SettingsPage() {
                 <p className="text-[0.78rem] font-extrabold">
                   {connection === 'online' ? t('Connected', 'Połączono') : connection === 'connecting' ? t('Connecting…', 'Łączenie…') : t('Offline', 'Brak połączenia')}
                 </p>
-                <p className="text-[0.64rem] faint">{t('Live rooms use a WebSocket; reconnect keeps your seat.', 'Pokoje na żywo używają WebSocketu; ponowne połączenie zachowuje miejsce.')}</p>
+                <p className="text-[0.64rem] faint">{t('Live rooms use a WebSocket; reconnect keeps your seat.', 'Stoły na żywo korzystają z WebSocketu; ponowne połączenie zachowuje miejsce.')}</p>
               </div>
             </div>
             <button type="button" className="icon-btn" onClick={connect} aria-label={t('Reconnect', 'Połącz ponownie')}><RefreshCw size={16} /></button>
@@ -165,18 +165,21 @@ export function SettingsPage() {
             <p>
               {t(
                 'Bridge is a mobile-first contract bridge table built around the WJ Mini system. The bidding engine implements the supplied mini chart in full and falls back to natural bridge when a competitive sequence is not defined.',
-                'Bridge to stół brydżowy projektowany najpierw na mobile, zbudowany wokół systemu WJ Mini. Silnik licytacji implementuje pełną dostarczoną mini-tabelę i przechodzi na naturalnego brydża, gdy sekwencja konkurencyjna nie jest opisana.'
+                'Bridge to stół brydżowy tworzony z myślą o telefonach, oparty na systemie WJ Mini. Silnik licytacji w pełni realizuje dostarczoną mini-tabelę i wraca do naturalnej licytacji, gdy sekwencja konkurencyjna nie jest opisana.'
               )}
             </p>
             <p>
               {t('WJ Mini system and terminology: Sławomir Maciejewski. The source PDF is used locally and is not redistributed.', 'System i terminologia WJ Mini: Sławomir Maciejewski. Źródłowy PDF jest używany lokalnie i nie jest rozpowszechniany.')}
             </p>
+            <p>
+              {t('Built with OpenCode using DeepSeek V4.1 Flash Free.', 'Zbudowane w OpenCode przy użyciu modelu DeepSeek V4.1 Flash Free.')}
+            </p>
           </div>
           <div className="space-y-1.5 text-[0.72rem]">
             {[
               [t('Version', 'Wersja'), config?.version ?? '0.1.0'],
-              [t('Scoring modes', 'Tryby punktacji'), 'Chicago · Rubber · Single'],
-              [t('Bots', 'Boty'), 'Friendly · Club · Expert'],
+              [t('Scoring modes', 'Tryby punktacji'), lang === 'pl' ? 'Chicago · Rober · Jedno rozdanie' : 'Chicago · Rubber · Single'],
+              [t('Bots', 'Boty'), lang === 'pl' ? 'Towarzyski · Klubowy · Ekspert' : 'Friendly · Club · Expert'],
               [t('Interface', 'Interfejs'), 'English · Polski'],
               [t('Accounts', 'Konta'), config?.accountsEnabled ? t('Optional Supabase', 'Opcjonalne Supabase') : t('Not configured', 'Nie skonfigurowano')]
             ].map(([label, value]) => (

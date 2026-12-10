@@ -46,7 +46,7 @@ export function LeaderboardPage() {
       <div className="pt-6 md:pt-10">
         <div className="panel mx-auto max-w-2xl p-8 text-center">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]"><Trophy size={22} /></span>
-          <h1 className="display-md mt-4">{t('Leaderboards travel with accounts.', 'Rankingi podróżują z kontami.')}</h1>
+          <h1 className="display-md mt-4">{t('Leaderboards travel with accounts.', 'Ranking jest powiązany z kontem.')}</h1>
           <p className="mx-auto mt-2 max-w-md text-[0.85rem] leading-relaxed muted">
             {t(
               'This server does not have Supabase keys configured, so Elo ratings are disabled. Guest play, all tables, and the full game still work.',
@@ -68,7 +68,7 @@ export function LeaderboardPage() {
           <p className="mt-2 max-w-xl text-[0.86rem] muted">
             {t(
               'Only four signed-in humans in a Chicago or rubber match affect Elo. Bots never inflate a rating, and casual games stay casual.',
-              'Tylko czterech zalogowanych graczy w meczu Chicago lub rubber wpływa na Elo. Boty nigdy nie zawyżają rankingu, a gry towarzyskie pozostają towarzyskie.'
+              'Tylko czterech zalogowanych graczy w meczu Chicago lub rober wpływa na Elo. Boty nigdy nie zawyżają rankingu, a gry towarzyskie pozostają towarzyskie.'
             )}
           </p>
         </div>
@@ -78,7 +78,7 @@ export function LeaderboardPage() {
             <button type="button" className={cn(scope === 'friends' && 'active')} onClick={() => setScope('friends')}>{t('Friends', 'Znajomi')}</button>
           </div>
           <div className="segmented">
-            <button type="button" className={cn(period === 'all' && 'active')} onClick={() => setPeriod('all')}>{t('All time', 'Cały czas')}</button>
+            <button type="button" className={cn(period === 'all' && 'active')} onClick={() => setPeriod('all')}>{t('All time', 'Wszech czasów')}</button>
             <button type="button" className={cn(period === '30d' && 'active')} onClick={() => setPeriod('30d')}>{t('30 days', '30 dni')}</button>
           </div>
         </div>
@@ -95,10 +95,10 @@ export function LeaderboardPage() {
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-3">
           <Trophy size={16} className="text-[var(--gold)]" />
           <span className="text-[0.78rem] font-extrabold">{scope === 'global' ? t('Top players', 'Najlepsi gracze') : t('Among friends', 'Wśród znajomych')}</span>
-          <span className="ml-auto text-[0.66rem] faint">{period === 'all' ? t('All time', 'Cały czas') : t('Last 30 days', 'Ostatnie 30 dni')}</span>
+          <span className="ml-auto text-[0.66rem] faint">{period === 'all' ? t('All time', 'Wszech czasów') : t('Last 30 days', 'Ostatnie 30 dni')}</span>
         </div>
         {loading ? (
-          <div className="empty-state"><Loader2 className="animate-spin" size={22} /><p>{t('Loading the table…', 'Ładowanie stołu…')}</p></div>
+          <div className="empty-state"><Loader2 className="animate-spin" size={22} /><p>{t('Loading the table…', 'Ładowanie rankingu…')}</p></div>
         ) : error ? (
           <div className="empty-state"><p>{error}</p></div>
         ) : entries.length === 0 ? (
@@ -119,7 +119,7 @@ export function LeaderboardPage() {
                   <Avatar name={entry.displayName} seed={entry.id} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.82rem] font-extrabold">{entry.displayName}{isMe ? ` · ${t('you', 'Ty')}` : ''}</p>
-                    <p className="text-[0.65rem] faint">@{entry.username} · {entry.gamesRated} {t('rated', 'rankingowych')}</p>
+                    <p className="text-[0.65rem] faint">@{entry.username} · {entry.gamesRated} {t('rated games', 'meczów rankingowych')}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-display text-[1.15rem] font-semibold leading-none">{formatNumber(entry.rating, lang)}</p>
@@ -134,7 +134,7 @@ export function LeaderboardPage() {
 
       {!profile && entries.length > 0 && (
         <p className="mt-4 text-center text-[0.76rem] muted">
-          {t('Want your name here?', 'Chcesz tu swoje nazwisko?')}{' '}
+          {t('Want your name here?', 'Chcesz zobaczyć tu swoje nazwisko?')}{' '}
           <button type="button" className="font-extrabold text-[var(--accent)]" onClick={() => setAuthDialog('signup')}>{t('Create an optional account', 'Załóż opcjonalne konto')}</button>
         </p>
       )}

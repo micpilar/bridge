@@ -1,5 +1,6 @@
 import type { Call, Card, Contract, Seat, Strain, Suit, Vulnerability } from '../engine/types';
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
+import type { Lang } from './i18n';
 
 export const SUIT_ORDER: Suit[] = ['S', 'H', 'D', 'C'];
 
@@ -11,8 +12,12 @@ export const STRAIN_LABEL: Record<Strain, string> = {
   NT: 'NT'
 };
 
-export const SEAT_LABEL: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
 export const SEAT_SHORT: Record<Seat, string> = { N: 'N', E: 'E', S: 'S', W: 'W' };
+
+export function seatLabel(seat: Seat, lang: Lang): string {
+  if (lang === 'pl') return seat;
+  return { N: 'North', E: 'East', S: 'South', W: 'West' }[seat];
+}
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -39,28 +44,32 @@ export function sortCards(cards: Card[]): Card[] {
   });
 }
 
-export function callLabel(call: Call): string {
-  if (call.type === 'bid') return `${call.level}${STRAIN_LABEL[call.strain]}`;
-  if (call.type === 'double') return 'X';
-  if (call.type === 'redouble') return 'XX';
-  return 'Pass';
+export function callLabel(call: Call, lang: Lang): string {
+  if (call.type === 'bid') return `${call.level}${strainLabel(call.strain, lang)}`;
+  if (call.type === 'double') return lang === 'pl' ? 'Kontra' : 'X';
+  if (call.type === 'redouble') return lang === 'pl' ? 'Rekontra' : 'XX';
+  return lang === 'pl' ? 'Pas' : 'Pass';
 }
 
 export { formatDate, formatNumber } from './i18n';
 
-export function strainLabel(strain: Strain): string {
+export function strainLabel(strain: Strain, lang: Lang): string {
+  if (strain === 'NT' && lang === 'pl') return 'BA';
   return STRAIN_LABEL[strain];
 }
 
-export function contractLabel(contract: Contract | null, withDeclarer = true): string {
-  if (!contract) return 'Passed out';
+export function contractLabel(contract: Contract | null, lang: Lang, withDeclarer = true): string {
+  if (!contract) return lang === 'pl' ? 'Odpasowane' : 'Passed out';
   const doubled = contract.doubled === 2 ? 'XX' : contract.doubled === 1 ? 'X' : '';
-  return `${contract.level}${STRAIN_LABEL[contract.strain]}${doubled}${withDeclarer ? ` by ${contract.declarer}` : ''}`;
+  const base = `${contract.level}${strainLabel(contract.strain, lang)}${doubled}`;
+  if (!withDeclarer) return base;
+  return lang === 'pl' ? `${base} (${contract.declarer})` : `${base} by ${contract.declarer}`;
 }
 
-export function vulnerabilityLabel(v: Vulnerability): string {
-  if (v === 'none') return 'None';
-  if (v === 'both') return 'Both';
+export function vulnerabilityLabel(v: Vulnerability, lang: Lang): string {
+  if (v === 'none') return lang === 'pl' ? 'Nikt' : 'None';
+  if (v === 'both') return lang === 'pl' ? 'Obaj' : 'Both';
+  if (lang === 'pl' && v === 'EW') return 'WE';
   return v;
 }
 
@@ -104,25 +113,26 @@ export function avatarGradient(seed: string): string {
   return `linear-gradient(150deg, ${pair[0]}, ${pair[1]})`;
 }
 
-export function boardStatusLabel(status: string): string {
-  if (status === 'auction') return 'Bidding';
-  if (status === 'play') return 'Play';
-  return 'Scored';
+export function boardStatusLabel(status: string, lang: Lang): string {
+  if (status === 'auction') return lang === 'pl' ? 'Licytacja' : 'Bidding';
+  if (status === 'play') return lang === 'pl' ? 'Rozgrywka' : 'Play';
+  return lang === 'pl' ? 'Rozliczone' : 'Scored';
 }
 
-export function scoringLabel(mode: string): string {
+export function scoringLabel(mode: string, lang: Lang): string {
   if (mode === 'chicago') return 'Chicago';
-  if (mode === 'rubber') return 'Rubber';
-  return 'Single deal';
+  if (mode === 'rubber') return lang === 'pl' ? 'Rober' : 'Rubber';
+  return lang === 'pl' ? 'Jedno rozdanie' : 'Single deal';
 }
 
-export function botLevelLabel(level: string): string {
-  if (level === 'friendly') return 'Friendly';
-  if (level === 'expert') return 'Expert';
-  return 'Club';
+export function botLevelLabel(level: string, lang: Lang): string {
+  if (level === 'friendly') return lang === 'pl' ? 'Towarzyski' : 'Friendly';
+  if (level === 'expert') return lang === 'pl' ? 'Ekspert' : 'Expert';
+  return lang === 'pl' ? 'Klubowy' : 'Club';
 }
 
-export function sideLabel(side: 'NS' | 'EW'): string {
+export function sideLabel(side: 'NS' | 'EW', lang: Lang): string {
+  if (lang === 'pl') return side === 'EW' ? 'WE' : 'NS';
   return side === 'NS' ? 'North–South' : 'East–West';
 }
 

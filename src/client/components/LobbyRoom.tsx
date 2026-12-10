@@ -36,7 +36,7 @@ function SeatBubble({
   isDealer: boolean;
   onTake?: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const occupied = config.kind === 'human' && Boolean(config.name);
   return (
     <div className="flex w-24 flex-col items-center gap-1 text-center">
@@ -60,7 +60,7 @@ function SeatBubble({
         {config.kind === 'empty' || !config.name ? t('Open', 'Wolne') : config.name}
       </span>
       <span className="text-[0.54rem] font-bold uppercase tracking-wider text-[rgba(243,251,246,0.55)]">
-        {isYou ? t('You', 'Ty') : config.kind === 'bot' ? `${botLevelLabel(config.level ?? 'club')} bot` : config.kind === 'human' && !config.name ? t('Seat open', 'Miejsce wolne') : isDealer ? t('Dealer', 'Rozdający') : ''}
+        {isYou ? t('You', 'Ty') : config.kind === 'bot' ? (lang === 'pl' ? `Bot ${botLevelLabel(config.level ?? 'club', lang).toLowerCase()}` : `${botLevelLabel(config.level ?? 'club', lang)} bot`) : config.kind === 'human' && !config.name ? t('Seat open', 'Miejsce wolne') : isDealer ? t('Dealer', 'Rozdający') : ''}
       </span>
     </div>
   );
@@ -81,7 +81,7 @@ function SeatEditor({
   onConfigure: (kind: SeatKind, level?: 'friendly' | 'club' | 'expert') => void;
   onTake: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const botLevel = config.level ?? 'club';
   return (
     <div className={cn('seat-card', isYou && 'you', config.kind === 'bot' && 'bot')}>
@@ -104,9 +104,9 @@ function SeatEditor({
             {isYou
               ? isHost ? t('Host · you', 'Gospodarz · Ty') : t('You', 'Ty')
               : config.kind === 'bot'
-                ? `${botLevelLabel(botLevel)} ${t('bot', 'bot')}`
+                ? `${botLevelLabel(botLevel, lang)} ${t('bot', 'bot')}`
                 : config.kind === 'human'
-                  ? config.name ? (config.connected ? t('Connected', 'Połączony') : t('Reconnecting', 'Łączy się')) : t('Waiting for a player', 'Czeka na gracza')
+                  ? config.name ? (config.connected ? t('Connected', 'Połączony') : t('Reconnecting', 'Ponownie się łączy')) : t('Waiting for a player', 'Czeka na gracza')
                   : t('Choose a player or bot', 'Wybierz gracza lub bota')}
           </p>
         </div>
@@ -120,7 +120,7 @@ function SeatEditor({
                 type="button"
                 className={cn('flex-1 !px-1.5', config.kind === kind && 'active')}
                 onClick={() => onConfigure(kind)}
-                title={kind}
+                title={kind === 'human' ? t('Human', 'Gracz') : kind === 'bot' ? t('Bot', 'Bot') : t('Empty', 'Puste')}
               >
                 {kind === 'human' ? <Users size={12} /> : kind === 'bot' ? <Bot size={12} /> : <DoorOpen size={12} />}
                 <span className="ml-1 hidden text-[0.6rem] sm:inline">{kind === 'human' ? t('Human', 'Gracz') : kind === 'bot' ? t('Bot', 'Bot') : t('Empty', 'Puste')}</span>
@@ -157,7 +157,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
   const friends = useApp((state) => state.friends);
   const inviteFriend = useApp((state) => state.inviteFriend);
   const notify = useApp((state) => state.notify);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [starting, setStarting] = useState(false);
   const isHost = room.hostKey === room.selfKey;
   const hostSeat = SEATS.find((seat) => room.seats[seat].isHost) ?? 'N';
@@ -210,7 +210,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
                 <span className="chip !border-[rgba(244,255,249,0.2)] !bg-[rgba(4,26,21,0.35)] !text-[#d9eee4]">
                   {room.visibility === 'private' ? <Lock size={10} /> : <Share2 size={10} />} {room.visibility === 'private' ? t('Private', 'Prywatny') : t('Public', 'Publiczny')}
                 </span>
-                <span className="chip !border-[rgba(244,255,249,0.2)] !bg-[rgba(4,26,21,0.35)] !text-[#d9eee4]">{scoringLabel(room.scoringMode)}</span>
+                <span className="chip !border-[rgba(244,255,249,0.2)] !bg-[rgba(4,26,21,0.35)] !text-[#d9eee4]">{scoringLabel(room.scoringMode, lang)}</span>
               </div>
             </div>
 
@@ -235,7 +235,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
                   className="room-code mt-1 !text-[#f7e7bd]"
                   onClick={() => {
                     void navigator.clipboard.writeText(room.code);
-                    notify(t('Room code copied.', 'Kod pokoju skopiowany.'), 'success');
+                    notify(t('Room code copied.', 'Kod stołu skopiowany.'), 'success');
                   }}
                   title={t('Copy code', 'Kopiuj kod')}
                 >
@@ -302,7 +302,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
 
         <div className="flex items-center justify-between gap-2 text-[0.7rem]">
           <button type="button" className="btn btn-ghost btn-sm" onClick={leaveRoom}>{t('Leave table', 'Opuść stół')}</button>
-          <span className="inline-flex items-center gap-1 faint"><Check size={12} /> {t('Reconnects keep your seat in a match', 'Połączenie ponowne zachowuje miejsce w meczu')}</span>
+          <span className="inline-flex items-center gap-1 faint"><Check size={12} /> {t('Reconnects keep your seat in a match', 'Ponowne połączenie zachowuje miejsce w meczu')}</span>
         </div>
       </div>
 

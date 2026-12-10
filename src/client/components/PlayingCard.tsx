@@ -2,6 +2,14 @@ import type { CSSProperties } from 'react';
 import type { Card } from '../../engine/types';
 import { RANK_NAMES, SUIT_SYMBOLS } from '../../engine/types';
 import { cn, isRed } from '../lib';
+import { useLang } from '../i18n';
+
+const SUIT_NAMES: Record<'S' | 'H' | 'D' | 'C', { en: string; pl: string }> = {
+  S: { en: 'spades', pl: 'pik' },
+  H: { en: 'hearts', pl: 'kier' },
+  D: { en: 'diamonds', pl: 'karo' },
+  C: { en: 'clubs', pl: 'trefl' }
+};
 
 interface PlayingCardProps {
   card?: Card;
@@ -32,6 +40,7 @@ export function PlayingCard({
   title,
   index
 }: PlayingCardProps) {
+  const { lang } = useLang();
   if (back || !card) {
     return (
       <div
@@ -44,6 +53,7 @@ export function PlayingCard({
   const rank = RANK_NAMES[card.rank] ?? String(card.rank);
   const suit = SUIT_SYMBOLS[card.suit];
   const red = isRed(card.suit);
+  const cardName = lang === 'pl' ? `${rank} ${SUIT_NAMES[card.suit].pl}` : `${rank} of ${SUIT_NAMES[card.suit].en}`;
   return (
     <button
       type="button"
@@ -60,8 +70,8 @@ export function PlayingCard({
       style={{ ...style, animationDelay: index ? `${index * 28}ms` : undefined }}
       onClick={onClick}
       disabled={!playable}
-      title={title ?? `${rank} of ${card.suit}`}
-      aria-label={title ?? `${rank} of ${card.suit}`}
+      title={title ?? cardName}
+      aria-label={title ?? cardName}
     >
       <span className="card-corner">
         <span className="rank">{rank}</span>
@@ -77,9 +87,11 @@ export function PlayingCard({
 }
 
 export function CardBacks({ count, max = 7, small = false }: { count: number; max?: number; small?: boolean }) {
+  const { lang } = useLang();
   const shown = Math.min(Math.max(count, 0), max);
+  const cardsLabel = lang === 'pl' ? `${count} ${count >= 2 && count <= 4 ? 'karty' : 'kart'}` : `${count} cards`;
   return (
-    <div className={cn('mini-cards', small && 'opacity-90')} aria-label={`${count} cards`}>
+    <div className={cn('mini-cards', small && 'opacity-90')} aria-label={cardsLabel}>
       {Array.from({ length: shown }).map((_, index) => (
         <PlayingCard key={index} back />
       ))}

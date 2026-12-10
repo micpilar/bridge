@@ -14,6 +14,8 @@ import type {
 import type { BotLevel, Call, Card, ScoringMode, Seat } from '../engine/types';
 import type { SeatKind } from '../shared/protocol';
 import { configureAuth, currentSession, onAuthChange } from './auth';
+import { currentLang } from './i18n';
+import { localizeError } from './errors';
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 export type ConnectionState = 'idle' | 'connecting' | 'online' | 'offline';
@@ -136,9 +138,10 @@ function ackPromise<T>(event: string, payload?: unknown): Promise<T> {
 
 export const useApp = create<AppStore>((set, get) => {
   const notify = (text: string, kind: Toast['kind'] = 'info', actionLabel?: string, action?: () => void) => {
-    set({ toast: { id: Math.random().toString(36).slice(2), kind, text, actionLabel, action } });
+    const shown = kind === 'error' ? localizeError(text, currentLang()) : text;
+    set({ toast: { id: Math.random().toString(36).slice(2), kind, text: shown, actionLabel, action } });
     window.setTimeout(() => {
-      if (get().toast?.text === text) set({ toast: null });
+      if (get().toast?.text === shown) set({ toast: null });
     }, 5200);
   };
 

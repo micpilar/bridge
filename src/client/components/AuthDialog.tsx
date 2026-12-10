@@ -4,6 +4,7 @@ import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Modal } from './Overlay';
 import { registerAccount, signIn } from '../auth';
+import { localizeError } from '../errors';
 import { USERNAME_MAX, USERNAME_PATTERN, normalizeUsername } from '../../shared/account';
 
 export function AuthDialog() {
@@ -11,7 +12,7 @@ export function AuthDialog() {
   const setAuthDialog = useApp((state) => state.setAuthDialog);
   const config = useApp((state) => state.config);
   const notify = useApp((state) => state.notify);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,7 @@ export function AuthDialog() {
       const result = await registerAccount(username, password);
       setBusy(false);
       if (result.error) {
-        setError(result.error);
+        setError(localizeError(result.error, lang));
         return;
       }
       notify(t('Account created. Welcome to Bridge.', 'Konto utworzone. Witaj w Bridge.'), 'success');
@@ -59,7 +60,7 @@ export function AuthDialog() {
       const result = await signIn(value, password);
       setBusy(false);
       if (result.error) {
-        setError(result.error);
+        setError(localizeError(result.error, lang));
         return;
       }
       notify(t('Signed in. Welcome back.', 'Zalogowano. Witaj ponownie.'), 'success');
@@ -89,7 +90,7 @@ export function AuthDialog() {
           <div className="wj-note">
             {t(
               'The server has no Supabase keys. Guest play, solo, and multiplayer all work; ratings and friends are disabled.',
-              'Serwer nie ma kluczy Supabase. Gra gościa, solo i multiplayer działają; ranking i znajomi są wyłączone.'
+              'Serwer nie ma kluczy Supabase. Gra gościa, gra z botami i gra wieloosobowa działają; ranking i znajomi są wyłączone.'
             )}
           </div>
         )}
@@ -114,7 +115,7 @@ export function AuthDialog() {
             <span className="text-[0.63rem] faint">
               {t(
                 '3–20 characters: lowercase letters, numbers, or underscores. Keep your password safe; recovery is not available yet.',
-                '3–20 znaków: małe litery, cyfry lub podkreślniki. Zachowaj hasło bezpiecznie; odzyskiwanie nie jest jeszcze dostępne.'
+                '3–20 znaków: małe litery, cyfry lub podkreślniki. Przechowuj hasło w bezpiecznym miejscu; odzyskiwanie nie jest jeszcze dostępne.'
               )}
             </span>
           )}

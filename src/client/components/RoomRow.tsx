@@ -8,7 +8,7 @@ import { cn, scoringLabel } from '../lib';
 export function RoomRow({ room }: { room: RoomSummary }) {
   const navigate = useNavigate();
   const joinRoom = useApp((state) => state.joinRoom);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const full = room.players > 0 && room.humans > 0 && room.status !== 'lobby';
 
   return (
@@ -32,7 +32,7 @@ export function RoomRow({ room }: { room: RoomSummary }) {
           <span className="inline-flex items-center gap-1"><UserRound size={11} /> {room.hostName}</span>
           <span className="inline-flex items-center gap-1"><Users size={11} /> {room.humans}</span>
           {room.spectators > 0 && <span className="inline-flex items-center gap-1"><Eye size={11} /> {room.spectators}</span>}
-          <span>{scoringLabel(room.scoringMode)}</span>
+          <span>{scoringLabel(room.scoringMode, lang)}</span>
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

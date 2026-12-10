@@ -91,7 +91,7 @@ export function afterPartnerTakeoutDouble(ctx: BidContext, analysis: Analysis): 
       suggestions.push(B(1, 'D', 5, 'X-1C-1D', '1♦ — negative: 0–6 HCP without three clubs.', '1♦ — negat: 0–6 PC bez trzech trefli.', true, 0.95));
     }
     if (H >= 10) {
-      suggestions.push(make({ type: 'redouble' }, 6, 'X-1C-XX', 'Redouble — 10+ HCP, penalty interest.', 'Rekontra — od 10 PC, zainteresowanie karną.', true, 0.9));
+      suggestions.push(make({ type: 'redouble' }, 6, 'X-1C-XX', 'Redouble — 10+ HCP, penalty interest.', 'Rekontra — od 10 PC, zainteresowanie kontrą karną.', true, 0.9));
     }
     // All other responses mean the same as without interference.
     return suggestions.length ? suggestions : null;
@@ -103,7 +103,7 @@ export function afterPartnerTakeoutDouble(ctx: BidContext, analysis: Analysis): 
     suggestions.push(make(pass(), 5, 'X-pass-weak', 'Pass — 0–6 HCP; no constructive response.', 'Pas — 0–6 PC; brak konstruktywnej odpowiedzi.', false, 0.95));
   }
   if (H >= 10) {
-    suggestions.push(make({ type: 'redouble' }, 6, 'X-redouble', 'Redouble — 10+ HCP, penalty interest.', 'Rekontra — od 10 PC, zainteresowanie karną.', true, 0.9));
+    suggestions.push(make({ type: 'redouble' }, 6, 'X-redouble', 'Redouble — 10+ HCP, penalty interest.', 'Rekontra — od 10 PC, zainteresowanie kontrą karną.', true, 0.9));
   }
   return suggestions.length ? suggestions : null;
 }
@@ -119,13 +119,13 @@ export function after1NTDouble(ctx: BidContext, analysis: Analysis): BidSuggesti
     suggestions.push(make(pass(), 5, '1NT-X-pass', 'Pass — 0–7 HCP; partner’s 1NT stands doubled.', 'Pas — 0–7 PC; 1BA partnera pozostaje z kontrą.', false, 0.95));
   }
   if (H >= 8) {
-    suggestions.push(make({ type: 'redouble' }, 6, '1NT-X-XX', 'Redouble — 8+ HCP, penalty interest.', 'Rekontra — od 8 PC, zainteresowanie karną.', true, 0.92));
+    suggestions.push(make({ type: 'redouble' }, 6, '1NT-X-XX', 'Redouble — 8+ HCP, penalty interest.', 'Rekontra — od 8 PC, zainteresowanie kontrą karną.', true, 0.92));
   }
   if (H >= 8) {
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (s[suit] >= 5) {
         const level = 2;
-        suggestions.push(B(level, suit, 12, `1NT-X-${suit}`, `${level}${suit} — natural, five-card suit, 8+ HCP; not forcing and transfers are off.`, `${level}${suit} — naturalne, pięciokartowy kolor, od 8 PC; nieforsujące, teksasy wyłączone.`));
+        suggestions.push(B(level, suit, 12, `1NT-X-${suit}`, `${level}${suit} — natural, five-card suit, 8+ HCP; not forcing and transfers are off.`, `${level}${suit} — odzywka naturalna: pięciokartowy kolor, od 8 PC; nieforsująca, teksasy wyłączone.`));
       }
     }
   }
@@ -172,7 +172,7 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
 
   // 1NT: 7–9 with a stopper and no four-card major; 2NT: 10–11 with a stopper.
   if (H >= 7 && H <= 9 && stopper(analysis.hand, their) && s.S < 4 && s.H < 4) {
-    suggestions.push(B(1, 'NT', 8, 'overcall-1NT', '1NT — 7–9 HCP, no four-card major, a stopper in the opponent’s suit; not forcing.', '1BA — 7–9 PC, bez czwórki starszej, zatrzymanie w kolorze przeciwnika; nieforsujące.'));
+    suggestions.push(B(1, 'NT', 8, 'overcall-1NT', '1NT — 7–9 HCP, no four-card major, a stopper in the opponent’s suit; not forcing.', '1BA — 7–9 PC, bez czwórki starszej, zatrzymanie w kolorze przeciwnika; nieforsująca.'));
   }
   if (H >= 10 && H <= 11 && stopper(analysis.hand, their)) {
     suggestions.push(B(2, 'NT', 8, 'overcall-2NT', '2NT — 10–11 HCP with a stopper in the opponent’s suit; invitational to 3NT.', '2BA — 10–11 PC z zatrzymaniem w kolorze przeciwnika; inwit do 3BA.'));
@@ -187,7 +187,7 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (suit === their || suit === unbidMajor || s[suit] < 5) continue;
       if (suit === 'S' && s.S < 5) continue;
-      suggestions.push(B(2, suit, 12, `overcall-2${suit}`, `2${suit} — natural, five-card suit, 10+ HCP; forcing one round.`, `2${suit} — naturalne, pięciokartowy kolor, od 10 PC; forsuje na jedno okrążenie.`));
+      suggestions.push(B(2, suit, 12, `overcall-2${suit}`, `2${suit} — natural, five-card suit, 10+ HCP; forcing one round.`, `2${suit} — odzywka naturalna: pięciokartowy kolor, od 10 PC; forsuje na jedno okrążenie.`));
     }
   }
 
@@ -197,7 +197,7 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
     if (H >= 10) {
       suggestions.push(B(3, openSuit, 8, 'overcall-raise', `3${openSuit} — 10+ HCP with a fit, invitational.`, `3${openSuit} — od 10 PC z fitem, inwit.`));
     } else if (H >= 7) {
-      suggestions.push(B(2, openSuit, 10, 'overcall-simple-raise', `2${openSuit} — 7–9 HCP with a fit, not forcing.`, `2${openSuit} — 7–9 PC z fitem, nieforsujące.`));
+      suggestions.push(B(2, openSuit, 10, 'overcall-simple-raise', `2${openSuit} — 7–9 HCP with a fit, not forcing.`, `2${openSuit} — 7–9 PC z fitem, nieforsująca.`));
     }
   }
   return suggestions.length ? suggestions : null;
@@ -237,7 +237,7 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
     }
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (s[suit] >= 6 && H >= 10) {
-        suggestions.push(B(2, suit, 8, `overcall-2${suit}`, `2${suit} — natural, six-card suit, 10+ HCP.`, `2${suit} — naturalne, sześciokartowy kolor, od 10 PC.`));
+        suggestions.push(B(2, suit, 8, `overcall-2${suit}`, `2${suit} — natural, six-card suit, 10+ HCP.`, `2${suit} — odzywka naturalna: sześciokartowy kolor, od 10 PC.`));
       }
     }
     suggestions.push(P(20));
@@ -248,7 +248,7 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
     // Strong 2♣: intervene only with a very good suit.
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (s[suit] >= 6 && H >= 12 && topHonors(analysis.hand, suit) >= 2) {
-        suggestions.push(B(2, suit, 12, `overcall-2C-2${suit}`, `2${suit} — natural, a good six-card suit, 12+ HCP.`, `2${suit} — naturalne, dobry sześciokart, od 12 PC.`));
+        suggestions.push(B(2, suit, 12, `overcall-2C-2${suit}`, `2${suit} — natural, a good six-card suit, 12+ HCP.`, `2${suit} — odzywka naturalna: dobry sześciokart, od 12 PC.`));
       }
     }
     suggestions.push(P(5));
@@ -257,7 +257,7 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
 
   // Takeout double: 12+ with short cards in their suit and support for the unbid suits.
   if (H >= 12 && takeoutShape(analysis, their.strain)) {
-    suggestions.push(X(5, 'takeout-double', `Double — takeout: 12+ HCP, short ${their.strain}, support for the unbid suits.`, `Kontra — wywoławcza: od 12 PC, krótkość w kolorze przeciwnika, fit w pozostałych.`, 0.9));
+    suggestions.push(X(5, 'takeout-double', `Double — takeout: 12+ HCP, short ${their.strain}, support for the unbid suits.`, `Kontra — wywoławcza: od 12 PC, krótkość w kolorze przeciwnika, fit w pozostałych kolorach.`, 0.9));
   }
 
   // 1NT overcall: 15–18 with a stopper.
@@ -272,7 +272,7 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
       const level = their.level === 1 && suit !== 'C' ? 1 : 2;
       const ok = level === 1 || s[suit] >= 6 || (H >= 12 && topHonors(analysis.hand, suit) >= 2);
       if (ok && hasHonor(analysis.hand, suit, 12)) {
-        suggestions.push(B(level, suit, 10, `overcall-${level}${suit}`, `${level}${suit} — natural overcall: ${s[suit]}-card suit, ${level === 1 ? '8–17' : '10–17'} HCP.`, `${level}${suit} — naturalna wtórna: ${s[suit]}-kartowy kolor, ${level === 1 ? '8–17' : '10–17'} PC.`));
+        suggestions.push(B(level, suit, 10, `overcall-${level}${suit}`, `${level}${suit} — natural overcall: ${s[suit]}-card suit, ${level === 1 ? '8–17' : '10–17'} HCP.`, `${level}${suit} — naturalne wejście: ${s[suit]}-kartowy kolor, ${level === 1 ? '8–17' : '10–17'} PC.`));
       }
     }
   }
@@ -281,7 +281,7 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
   if (their.level === 1) {
     for (const suit of ['S', 'H', 'D'] as Suit[]) {
       if (s[suit] >= 6 && H >= 5 && H <= 10 && suit !== their.strain) {
-        suggestions.push(B(2, suit, 14, `jump-overcall-${suit}`, `2${suit} — weak jump overcall: six-card suit, 5–10 HCP.`, `2${suit} — blokująca wtórna: sześciokartowy kolor, 5–10 PC.`, false, 0.8));
+        suggestions.push(B(2, suit, 14, `jump-overcall-${suit}`, `2${suit} — weak jump overcall: six-card suit, 5–10 HCP.`, `2${suit} — wejście zaporowe: sześciokartowy kolor, 5–10 PC.`, false, 0.8));
       }
     }
   }
@@ -304,7 +304,7 @@ export function competitiveOpenerRebid(ctx: BidContext, analysis: Analysis): Bid
 
   if (their) {
     if (H >= 12 && s[their] <= 2 && unbidSupport(analysis, their) >= 2) {
-      suggestions.push(X(5, 'reopen-double', `Double — reopening takeout: 12+ HCP, short ${their}, support for the unbid suits.`, `Kontra — wywoławcza wznawiająca: od 12 PC, krótkość w kolorze przeciwnika, fit w pozostałych.`, 0.88));
+      suggestions.push(X(5, 'reopen-double', `Double — reopening takeout: 12+ HCP, short ${their}, support for the unbid suits.`, `Kontra — wywoławcza wznawiająca: od 12 PC, krótkość w kolorze przeciwnika, fit w pozostałych kolorach.`, 0.88));
     }
     if (openSuit !== 'NT' && s[openSuit] >= 6) {
       suggestions.push(B(2, openSuit, 8, 'rebid-six', `2${openSuit} — rebid of the six-card opening suit.`, `2${openSuit} — powtórzenie sześciokartowego koloru otwarcia.`));
@@ -414,7 +414,7 @@ export function advancePartnerTakeoutDouble(ctx: BidContext, analysis: Analysis)
   if (!their) return null;
 
   if (s[their] >= 5 && H >= 10) {
-    suggestions.push(make(pass(), 4, 'takeout-penalty-pass', `Pass — penalty: five trumps in their suit and 10+ HCP; converts partner’s takeout double.`, `Pas — karna: pięć atutów w kolorze przeciwnika i od 10 PC; zamienia kontrę wywoławczą partnera.`, true, 0.9));
+    suggestions.push(make(pass(), 4, 'takeout-penalty-pass', `Pass — penalty: five trumps in their suit and 10+ HCP; converts partner’s takeout double.`, `Pas — karna: pięć atutów w kolorze przeciwnika i od 10 PC; zamienia kontrę wywoławczą partnera na karną.`, true, 0.9));
   }
   if (H >= 12) {
     const cue = cueBidAbove(analysis, their);

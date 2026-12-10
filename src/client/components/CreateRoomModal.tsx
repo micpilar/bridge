@@ -48,7 +48,7 @@ export function CreateRoomModal({
   const navigate = useNavigate();
   const createRoom = useApp((state) => state.createRoom);
   const displayName = useApp((state) => state.displayName);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const defaults = loadDefaults();
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'private'>(solo ? 'private' : 'public');
@@ -59,13 +59,13 @@ export function CreateRoomModal({
 
   useEffect(() => {
     if (!open) return;
-    setName(`${displayName}’s table`);
+    setName(solo ? (lang === 'pl' ? `${displayName} kontra boty` : `${displayName} vs bots`) : (lang === 'pl' ? `Stół gracza ${displayName}` : `${displayName}’s table`));
     setVisibility(solo ? 'private' : 'public');
     setScoring(defaults.scoring);
     setLevel(defaults.botLevel);
     setSeats(defaultSeats);
     setBusy(false);
-  }, [open, solo, displayName]);
+  }, [open, solo, displayName, lang]);
 
   const submit = async () => {
     setBusy(true);
@@ -73,7 +73,7 @@ export function CreateRoomModal({
     const seatKinds = {} as Record<Seat, SeatKind>;
     for (const seat of SEATS) seatKinds[seat] = seats[seat].kind;
     const code = await createRoom({
-      name: name.trim() || (solo ? `${displayName} vs bots` : `${displayName}’s table`),
+      name: name.trim() || (solo ? (lang === 'pl' ? `${displayName} kontra boty` : `${displayName} vs bots`) : (lang === 'pl' ? `Stół gracza ${displayName}` : `${displayName}’s table`)),
       visibility,
       scoringMode: scoring,
       botLevel: level,
@@ -95,7 +95,7 @@ export function CreateRoomModal({
       title={solo ? t('Sit down with three bots', 'Zasiądź do stołu z trzema botami') : t('Open a new table', 'Otwórz nowy stół')}
       subtitle={
         solo
-          ? t('A full Chicago or rubber match against the bots. Change the pace any time.', 'Pełny mecz Chicago lub rubber z botami. Tempo możesz zmienić w każdej chwili.')
+          ? t('A full Chicago or rubber match against the bots. Change the pace any time.', 'Pełny mecz Chicago lub rober z botami. Tempo możesz zmienić w każdej chwili.')
           : t('Invite friends, fill seats with bots, or leave a place open for a stranger.', 'Zaproś znajomych, uzupełnij miejsca botami albo zostaw wolne dla innych.')
       }
     >
@@ -126,15 +126,15 @@ export function CreateRoomModal({
             <div className="segmented w-full">
               {(['chicago', 'rubber', 'single'] as ScoringMode[]).map((mode) => (
                 <button key={mode} type="button" className={cn('flex-1', scoring === mode && 'active')} onClick={() => setScoring(mode)}>
-                  {scoringLabel(mode)}
+                  {scoringLabel(mode, lang)}
                 </button>
               ))}
             </div>
             <p className="text-[0.68rem] faint">
               {scoring === 'chicago'
-                ? t('Four deals, vulnerability rotates. The classic pick-up game.', 'Cztery rozdania, zmienna strefa. Klasyczna gra na cztery rozdania.')
+                ? t('Four deals, vulnerability rotates. The classic pick-up game.', 'Cztery rozdania, zmienne założenia. Klasyczna gra na cztery rozdania.')
                 : scoring === 'rubber'
-                  ? t('Play until one side wins two games. Partscore bonuses carry.', 'Graj do dwóch wygranych gier. Premie za częściówki się przenoszą.')
+                  ? t('Play until one side wins two games. Partscore points carry over.', 'Gra do dwóch wygranych gier; częściówki przechodzą na kolejne rozdanie.')
                   : t('One deal, one result. Quick and casual.', 'Jedno rozdanie, jeden wynik. Szybko i na luzie.')}
             </p>
           </div>
@@ -143,7 +143,7 @@ export function CreateRoomModal({
             <div className="segmented w-full">
               {(['friendly', 'club', 'expert'] as BotLevel[]).map((botLevel) => (
                 <button key={botLevel} type="button" className={cn('flex-1', level === botLevel && 'active')} onClick={() => setLevel(botLevel)}>
-                  {botLevelLabel(botLevel)}
+                  {botLevelLabel(botLevel, lang)}
                 </button>
               ))}
             </div>
@@ -152,7 +152,7 @@ export function CreateRoomModal({
                 ? t('Relaxed play with gentle mistakes and full hints.', 'Spokojna gra z drobnymi błędami i pełnymi podpowiedziami.')
                 : level === 'club'
                   ? t('Solid bidding and card play. A fair match.', 'Solidna licytacja i rozgrywka. Wyrównany mecz.')
-                  : t('Sharper card play with simulation and tighter defence.', 'Ostrzejsza rozgrywka z symulacją i szczelniejszą obroną.')}
+                  : t('Sharper card play with simulation and tighter defence.', 'Ostrzejsza rozgrywka z symulacją i dokładniejszą obroną.')}
             </p>
           </div>
         </div>
@@ -161,7 +161,7 @@ export function CreateRoomModal({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="field-label">{t('Seats', 'Miejsca')}</span>
-              <span className="text-[0.68rem] faint">{t('You take North. Set the other three seats.', 'Ty siadasz na North. Ustaw pozostałe trzy miejsca.')}</span>
+              <span className="text-[0.68rem] faint">{t('You take North. Set the other three seats.', 'Ty siadasz na N. Ustaw pozostałe trzy miejsca.')}</span>
             </div>
             <div className="seat-grid">
               {SEATS.map((seat) => {
@@ -177,7 +177,7 @@ export function CreateRoomModal({
                           {isHost ? displayName : choice.kind === 'bot' ? t('Bot', 'Bot') : choice.kind === 'human' ? t('Open for a human', 'Wolne dla gracza') : t('Empty seat', 'Puste miejsce')}
                         </p>
                         <p className="text-[0.64rem] faint">
-                          {isHost ? t('Host · you', 'Gospodarz · Ty') : choice.kind === 'bot' ? botLevelLabel(level) : choice.kind === 'human' ? t('Can be claimed in the lobby', 'Do zajęcia w poczekalni') : t('Must be filled before start', 'Trzeba wypełnić przed startem')}
+                          {isHost ? t('Host · you', 'Gospodarz · Ty') : choice.kind === 'bot' ? botLevelLabel(level, lang) : choice.kind === 'human' ? t('Can be claimed in the lobby', 'Do zajęcia w poczekalni') : t('Must be filled before start', 'Trzeba wypełnić przed startem')}
                         </p>
                       </div>
                     </div>

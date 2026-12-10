@@ -42,7 +42,7 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
     // Gambling 3NT: a solid seven-card minor with no side ace or king.
     if (analysis.features.solidMinor) {
       return [
-        make(bid(3, 'NT'), 5, '3NT-gambling', `3NT — Gambling: a solid seven-card ${analysis.features.solidMinor === 'C' ? 'club' : 'diamond'} suit with no side ace or king.`, `3BA — Gambling: pełny siedmiokartowy kolor ${analysis.features.solidMinor === 'C' ? 'treflowy' : 'karowy'} bez bocznego asa lub króla.`, false, 0.95)
+        make(bid(3, 'NT'), 5, '3NT-gambling', `3NT — Gambling: a solid seven-card ${analysis.features.solidMinor === 'C' ? 'club' : 'diamond'} suit with no side ace or king.`, `3BA — Gambling: solidny siedmiokartowy kolor ${analysis.features.solidMinor === 'C' ? 'treflowy' : 'karowy'} bez bocznego asa lub króla.`, false, 0.95)
       ];
     }
     const major = longestMajor(hand);
@@ -72,7 +72,7 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
       const isMajorSuit = suit === 'H' || suit === 'S';
       if (!hasFourInDenied && (!isMajorSuit || hcp <= 11)) {
         suggestions.push(
-          make(bid(2, suit), 5, `2${suit}-weak`, `2${suit} — weak two: 7–10(11) HCP and a six-card suit${suit === 'D' ? ', denying a four-card major' : suit === 'H' ? ', denying four spades' : ', denying four hearts'}.`, `2${suit} — blok: 7–10(11) PC i sześciokartowy kolor${suit === 'D' ? ', bez czwórki starszej' : suit === 'H' ? ', bez czterech pików' : ', bez czterech kierów'}.`, false, 0.85)
+          make(bid(2, suit), 5, `2${suit}-weak`, `2${suit} — weak two: 7–10(11) HCP and a six-card suit${suit === 'D' ? ', denying a four-card major' : suit === 'H' ? ', denying four spades' : ', denying four hearts'}.`, `2${suit} — słabe dwa: 7–10(11) PC i sześciokartowy kolor${suit === 'D' ? ', bez czwórki starszej' : suit === 'H' ? ', bez czterech pików' : ', bez czterech kierów'}.`, false, 0.85)
         );
       }
     }
@@ -90,7 +90,7 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
     const major = longestMajor(hand);
     if (major) {
       return [
-        make(bid(1, major.suit), 5, '1M-opening', `1${major.suit} — 12–17 HCP with at least five ${major.suit === 'S' ? 'spades' : 'hearts'}.`, `1${major.suit} — 12–17 PC, co najmniej pięć kart w kolorze.`, false, 0.95)
+        make(bid(1, major.suit), 5, '1M-opening', `1${major.suit} — 12–17 HCP with at least five ${major.suit === 'S' ? 'spades' : 'hearts'}.`, `1${major.suit} — 12–17 PC, co najmniej pięć ${major.suit === 'S' ? 'pików' : 'kierów'}.`, false, 0.95)
       ];
     }
     if (shape.D >= 5 || shape.C >= 5) {

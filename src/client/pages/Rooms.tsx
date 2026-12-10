@@ -117,7 +117,7 @@ export function RoomsPage() {
                 }}
               />
               <button type="button" className="btn btn-primary shrink-0" onClick={() => void join()} disabled={!code.trim()}>
-                {t('Enter', 'Wejdź')}
+                {t('Enter', 'Dołącz')}
               </button>
             </div>
             <label className="mt-2 flex items-center gap-2 text-[0.7rem] font-semibold muted">
@@ -131,7 +131,7 @@ export function RoomsPage() {
             <p className="mt-2 text-[0.76rem] leading-relaxed muted">
               {t(
                 'A solo table is a real server room with three bots. You can pause, reconnect, or share the room code and let a friend replace a bot later.',
-                'Stół solo to prawdziwy pokój serwerowy z trzema botami. Możesz przerwać, połączyć się ponownie lub udostępnić kod i później zastąpić bota znajomym.'
+                'Stół z botami to prawdziwy stół na serwerze z trzema botami. Możesz przerwać, połączyć się ponownie lub udostępnić kod i później zastąpić bota znajomym.'
               )}
             </p>
           </section>

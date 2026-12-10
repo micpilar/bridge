@@ -33,10 +33,10 @@ export function FriendsPage() {
     try {
       const response = await fetch('/api/friends', { headers });
       const data = (await response.json()) as { friends?: FriendEntry[]; error?: string };
-      if (!response.ok) throw new Error(data.error ?? 'Could not load friends.');
+      if (!response.ok) throw new Error(data.error ?? t('Could not load friends.', 'Nie udało się wczytać znajomych.'));
       setFriends(data.friends ?? []);
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not load friends.', 'error');
+      notify(error instanceof Error ? error.message : t('Could not load friends.', 'Nie udało się wczytać znajomych.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -65,12 +65,12 @@ export function FriendsPage() {
         body: JSON.stringify({ username: username.trim().replace(/^@/, '') })
       });
       const data = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? 'Could not send the request.');
+      if (!response.ok) throw new Error(data.error ?? t('Could not send the request.', 'Nie udało się wysłać zaproszenia.'));
       notify(t('Friend request sent.', 'Zaproszenie do znajomych wysłane.'), 'success');
       setUsername('');
       await load();
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not send the request.', 'error');
+      notify(error instanceof Error ? error.message : t('Could not send the request.', 'Nie udało się wysłać zaproszenia.'), 'error');
     } finally {
       setBusy(null);
     }
@@ -85,11 +85,11 @@ export function FriendsPage() {
         body: JSON.stringify({ friendshipId, accept })
       });
       const data = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? 'Could not update the request.');
+      if (!response.ok) throw new Error(data.error ?? t('Could not update the request.', 'Nie udało się zaktualizować zaproszenia.'));
       notify(accept ? t('Friend added.', 'Dodano znajomego.') : t('Request declined.', 'Zaproszenie odrzucone.'), 'success');
       await load();
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not update the request.', 'error');
+      notify(error instanceof Error ? error.message : t('Could not update the request.', 'Nie udało się zaktualizować zaproszenia.'), 'error');
     } finally {
       setBusy(null);
     }
@@ -104,7 +104,7 @@ export function FriendsPage() {
           <p className="mx-auto mt-2 max-w-md text-[0.85rem] leading-relaxed muted">
             {t(
               'Friends, presence, and invitations need an optional account. Guest tables still work perfectly — you can also share a room code without signing in.',
-              'Znajomi, status online i zaproszenia wymagają opcjonalnego konta. Stoły gościa nadal działają bez zarzutu — możesz też udostępnić kod pokoju bez logowania.'
+              'Znajomi, status online i zaproszenia wymagają opcjonalnego konta. Stoły gościa nadal działają bez zarzutu — możesz też udostępnić kod stołu bez logowania.'
             )}
           </p>
           <button type="button" className="btn btn-primary mt-4" onClick={() => setAuthDialog('signin')}>{t('Sign in or create an account', 'Zaloguj się lub załóż konto')}</button>
@@ -195,7 +195,7 @@ export function FriendsPage() {
                     </div>
                     <p className="truncate text-[0.62rem] faint">
                       @{friend.username} · {friend.rating} Elo
-                      {friend.online ? friend.inRoom ? ` · ${t(`at ${friend.inRoom}`, `przy ${friend.inRoom}`)}` : ` · ${t('online', 'online')}` : ` · ${t('offline', 'offline')}`}
+                      {friend.online ? friend.inRoom ? ` · ${t(`at ${friend.inRoom}`, `przy stole ${friend.inRoom}`)}` : ` · ${t('online', 'online')}` : ` · ${t('offline', 'offline')}`}
                     </p>
                   </div>
                   {room && (
@@ -235,7 +235,7 @@ export function FriendsPage() {
           </section>
           <div className="wj-note">
             <strong className="text-[var(--ink)]">{t('Presence is live.', 'Status jest na żywo.')}</strong>{' '}
-            {t('When a friend opens a table, their name shows the room code. Invite them in one tap from this page.', 'Gdy znajomy otworzy stół, przy jego nazwie pojawi się kod pokoju. Zaproś go jednym dotknięciem z tej strony.')}
+            {t('When a friend opens a table, their name shows the room code. Invite them in one tap from this page.', 'Gdy znajomy otworzy stół, przy jego nazwie pojawi się kod stołu. Zaproś go jednym dotknięciem z tej strony.')}
           </div>
         </aside>
       </div>

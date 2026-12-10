@@ -385,12 +385,13 @@ export class RoomManager {
     }
   }
 
-  private systemChat(room: Room, text: string): void {
+  private systemChat(room: Room, text: string, textPl?: string): void {
     const message: ChatMessage = {
       id: Math.random().toString(36).slice(2),
       seat: 'system',
       name: 'Table',
       text,
+      textPl,
       at: now()
     };
     room.chat.push(message);
@@ -455,7 +456,7 @@ export class RoomManager {
 
     this.rooms.set(code, room);
     this.attachMember(room, socket, hostSeat, false);
-    this.systemChat(room, `${socket.data.displayName} opened the table.`);
+    this.systemChat(room, `${socket.data.displayName} opened the table.`, `${socket.data.displayName} otwiera stół.`);
     this.broadcast(room);
     this.sendLobbyList();
 
@@ -515,7 +516,11 @@ export class RoomManager {
     }
 
     room.updatedAt = now();
-    this.systemChat(room, `${socket.data.displayName} joined${seat ? ` seat ${seat}` : ' as a spectator'}.`);
+    this.systemChat(
+      room,
+      `${socket.data.displayName} joined${seat ? ` seat ${seat}` : ' as a spectator'}.`,
+      seat ? `${socket.data.displayName} dołącza na miejsce ${seat}.` : `${socket.data.displayName} dołącza jako widz.`
+    );
     this.broadcast(room);
     this.sendLobbyList();
     return { ok: true, code };
@@ -574,7 +579,7 @@ export class RoomManager {
     } else {
       this.reassignHost(room);
     }
-    this.systemChat(room, `${member?.name ?? 'A player'} left the table.`);
+    this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
     this.sendLobbyList();
     socket.emit('room:left');
@@ -728,7 +733,8 @@ export class RoomManager {
     room.finalized = false;
     room.auctionDeadline = null;
     room.playDeadline = null;
-    this.systemChat(room, `The match has started — ${room.scoringMode} scoring.`);
+    const scoringPl = room.scoringMode === 'rubber' ? 'Rober' : room.scoringMode === 'single' ? 'Jedno rozdanie' : 'Chicago';
+    this.systemChat(room, `The match has started — ${room.scoringMode} scoring.`, `Mecz rozpoczęty — punktacja: ${scoringPl}.`);
     this.broadcast(room);
     this.schedule(room);
     return { ok: true };
@@ -923,7 +929,7 @@ export class RoomManager {
     this.clearTimer(room);
     const started = this.startRoom(room, socket);
     if (!started.ok) {
-      this.systemChat(room, 'The table is ready for a rematch.');
+      this.systemChat(room, 'The table is ready for a rematch.', 'Stół jest gotowy do rewanżu.');
       this.broadcast(room);
     }
     return { ok: true };
@@ -1104,7 +1110,7 @@ export class RoomManager {
     room.auctionDeadline = null;
     room.playDeadline = null;
     this.clearTimer(room);
-    this.systemChat(room, 'The match is complete.');
+    this.systemChat(room, 'The match is complete.', 'Mecz zakończony.');
     if (!room.finalized) {
       room.finalized = true;
       void this.finalizeRatings(room);

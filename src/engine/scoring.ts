@@ -125,16 +125,16 @@ export function duplicateScore(
       lines.push({ label: `Overtricks (${overtricks})`, labelPl: `Nadróbki (${overtricks})`, points: overtrickPoints });
     }
     if (gameBonus > 0) {
-      lines.push({ label: 'Game bonus', labelPl: 'Bonus za dograną', points: gameBonus });
+      lines.push({ label: 'Game bonus', labelPl: 'Premia za dograną', points: gameBonus });
     }
     if (partscoreBonus > 0) {
-      lines.push({ label: 'Partscore bonus', labelPl: 'Bonus za częściówkę', points: partscoreBonus });
+      lines.push({ label: 'Partscore bonus', labelPl: 'Premia za częściówkę', points: partscoreBonus });
     }
     if (slam > 0) {
-      lines.push({ label: contract.level === 7 ? 'Grand slam' : 'Small slam', labelPl: contract.level === 7 ? 'Szlemik wielki' : 'Szlemik', points: slam });
+      lines.push({ label: contract.level === 7 ? 'Grand slam' : 'Small slam', labelPl: contract.level === 7 ? 'Szlem wielki' : 'Szlemik', points: slam });
     }
     if (insult > 0) {
-      lines.push({ label: 'Doubled bonus', labelPl: 'Bonus za kontrę', points: insult });
+      lines.push({ label: 'Doubled bonus', labelPl: 'Premia za kontrę', points: insult });
     }
     return {
       contract,
@@ -302,12 +302,14 @@ export function scoreToLines(score: DealScore): ScoreLine[] {
 }
 
 export function resultText(score: DealScore, locale: 'en' | 'pl' = 'en'): string {
-  if (!score.contract) return locale === 'pl' ? 'Zapisane' : 'Passed out';
+  if (!score.contract) return locale === 'pl' ? 'Odpasowane' : 'Passed out';
   const needed = score.contract.level + 6;
+  const strain = locale === 'pl' && score.contract.strain === 'NT' ? 'BA' : score.contract.strain;
+  const doubled = score.contract.doubled === 2 ? 'XX' : score.contract.doubled === 1 ? 'X' : '';
   if (score.made) {
     const diff = score.tricksTaken - needed;
     const suffix = diff === 0 ? '=' : diff > 0 ? `+${diff}` : `${diff}`;
-    return `${score.contract.level}${score.contract.strain}${score.contract.doubled === 2 ? 'XX' : score.contract.doubled === 1 ? 'X' : ''} ${suffix}`;
+    return `${score.contract.level}${strain}${doubled} ${suffix}`;
   }
-  return `${score.contract.level}${score.contract.strain}${score.contract.doubled === 2 ? 'XX' : score.contract.doubled === 1 ? 'X' : ''} -${needed - score.tricksTaken}`;
+  return `${score.contract.level}${strain}${doubled} -${needed - score.tricksTaken}`;
 }

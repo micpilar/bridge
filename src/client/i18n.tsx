@@ -19,10 +19,17 @@ function initialLang(): Lang {
   return navigator.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 }
 
+let activeLang: Lang = initialLang();
+
+export function currentLang(): Lang {
+  return activeLang;
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
 
   useEffect(() => {
+    activeLang = lang;
     document.documentElement.lang = lang;
     localStorage.setItem(LANG_KEY, lang);
   }, [lang]);

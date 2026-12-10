@@ -90,7 +90,7 @@ function respondTo1C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (h >= 13 && h <= 16 && !analysis.features.hasVoid && !analysis.features.singleton) {
     return [make(bid(3, 'NT'), 10, '1C-3NT', '3NT — 13–16 HCP, no four-card major, with a five-card minor.', '3BA — 13–16 PC, bez czwórki starszej, z pięciokartem młodszym.', false, 0.9)];
   }
-  return [make(bid(1, 'NT'), 10, '1C-1NT', '1NT — 7–10 HCP, no four-card major; may contain a five-card minor. Not forcing.', '1BA — 7–10 PC, bez czwórki starszej; może zawierać pięciokart młodszy. Nieforsujące.', false, 0.9)];
+  return [make(bid(1, 'NT'), 10, '1C-1NT', '1NT — 7–10 HCP, no four-card major; may contain a five-card minor. Not forcing.', '1BA — 7–10 PC, bez czwórki starszej; może zawierać pięciokart młodszy. Nieforsująca.', false, 0.9)];
 }
 
 function respondTo1D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -112,13 +112,13 @@ function respondTo1D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [make(bid(2, 'NT'), 10, '1D-2NT', '2NT — 11–12 HCP, no four-card major, invitational to 3NT.', '2BA — 11–12 PC, bez czwórki starszej, inwit do 3BA.', false, 0.9)];
   }
   if (h >= 13 && h <= 16 && analysis.features.balanced) {
-    return [make(bid(3, 'NT'), 10, '1D-3NT', '(12)13–16 HCP, no four-card major and no five-card minor, to play 3NT.', '(12)13–16 PC, bez czwórki starszej i pięciokartu młodszego, kontrakt 3BA.', false, 0.9)];
+    return [make(bid(3, 'NT'), 10, '1D-3NT', '(12)13–16 HCP, no four-card major and no five-card minor, to play 3NT.', '3BA — (12)13–16 PC, bez czwórki starszej i pięciokartu młodszego, kontrakt.', false, 0.9)];
   }
   if (h >= 7 && h <= 10) {
-    return [make(bid(1, 'NT'), 10, '1D-1NT', '1NT — 7–10 HCP, no four-card major, not forcing.', '1BA — 7–10 PC, bez czwórki starszej, nieforsujące.', false, 0.9)];
+    return [make(bid(1, 'NT'), 10, '1D-1NT', '1NT — 7–10 HCP, no four-card major, not forcing.', '1BA — 7–10 PC, bez czwórki starszej, nieforsująca.', false, 0.9)];
   }
   if (h < 7) {
-    return [make(pass(), 20, '1D-pass', 'Pass — too weak to make a forcing response; partner may be balanced 12–14.', 'Pas — zbyt słabo na forsującą odpowiedź; partner może mieć 12–14 PC.', false, 0.7)];
+    return [make(pass(), 20, '1D-pass', 'Pass — too weak to make a forcing response; partner may be balanced 12–14.', 'Pas — ręka zbyt słaba na forsującą odpowiedź; partner może mieć 12–14 PC.', false, 0.7)];
   }
   return [make(pass(), 30, '1D-pass', 'Pass — no descriptive bid is available.', 'Pas — brak opisowej odzywki.', false, 0.6)];
 }
@@ -143,7 +143,7 @@ function respondTo1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [make(bid(3, 'H'), 10, '1H-3H', '3♥ — 10–11 HCP with a heart fit, invitational to 4♥.', '3♥ — 10–11 PC z fitem kierowym, inwit do 4♥.', false, 0.9)];
   }
   if (h >= 7 && h <= 10 && fitH) {
-    return [make(bid(2, 'H'), 10, '1H-2H', '2♥ — 7–9(10) HCP with a heart fit, not forcing.', '2♥ — 7–9(10) PC z fitem kierowym, nieforsujące.', false, 0.9)];
+    return [make(bid(2, 'H'), 10, '1H-2H', '2♥ — 7–9(10) HCP with a heart fit, not forcing.', '2♥ — 7–9(10) PC z fitem kierowym, nieforsująca.', false, 0.9)];
   }
   if (s.C >= 5 && h >= 10) {
     return [make(bid(2, 'C'), 10, '1H-2C', '2♣ — 10+ HCP and at least five clubs, forcing one round.', '2♣ — od 10 PC i co najmniej pięć trefli, forsuje na jedno okrążenie.', false, 0.9)];
@@ -158,9 +158,9 @@ function respondTo1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [make(bid(2, 'NT'), 10, '1H-2NT', '2NT — 11–12 HCP, no four-card spade and no heart fit, invitational to 3NT.', '2BA — 11–12 PC, bez czwórki pików i fitu kierowego, inwit do 3BA.', false, 0.9)];
   }
   if (h >= 7) {
-    return [make(bid(1, 'NT'), 10, '1H-1NT', '1NT — 7–9(10) HCP, no four-card spade suit, not forcing.', '1BA — 7–9(10) PC, bez czwórki pików, nieforsujące.', false, 0.9)];
+    return [make(bid(1, 'NT'), 10, '1H-1NT', '1NT — 7–9(10) HCP, no four-card spade suit, not forcing.', '1BA — 7–9(10) PC, bez czwórki pików, nieforsująca.', false, 0.9)];
   }
-  return [make(pass(), 20, '1H-pass', 'Pass — too weak to respond.', 'Pas — zbyt słabo na odpowiedź.', false, 0.7)];
+  return [make(pass(), 20, '1H-pass', 'Pass — too weak to respond.', 'Pas — ręka zbyt słaba na odpowiedź.', false, 0.7)];
 }
 
 function respondTo1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -175,7 +175,7 @@ function respondTo1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [make(bid(3, 'S'), 10, '1S-3S', '3♠ — 10–11 HCP with a spade fit, invitational to 4♠.', '3♠ — 10–11 PC z fitem pikowym, inwit do 4♠.', false, 0.9)];
   }
   if (h >= 7 && h <= 10 && fitS) {
-    return [make(bid(2, 'S'), 10, '1S-2S', '2♠ — 7–9(10) HCP with a spade fit, not forcing.', '2♠ — 7–9(10) PC z fitem pikowym, nieforsujące.', false, 0.9)];
+    return [make(bid(2, 'S'), 10, '1S-2S', '2♠ — 7–9(10) HCP with a spade fit, not forcing.', '2♠ — 7–9(10) PC z fitem pikowym, nieforsująca.', false, 0.9)];
   }
   if (s.H >= 5 && h >= 10) {
     return [make(bid(2, 'H'), 10, '1S-2H', '2♥ — 10+ HCP and at least five hearts, forcing one round.', '2♥ — od 10 PC i co najmniej pięć kierów, forsuje na jedno okrążenie.', false, 0.9)];
@@ -193,9 +193,9 @@ function respondTo1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [make(bid(2, 'NT'), 10, '1S-2NT', '(10)11–12 HCP with no spade fit, invitational to 3NT.', '(10)11–12 PC bez fitu pikowego, inwit do 3BA.', false, 0.9)];
   }
   if (h >= 7) {
-    return [make(bid(1, 'NT'), 10, '1S-1NT', '1NT — 7–9(10) HCP, no spade fit, not forcing.', '1BA — 7–9(10) PC, bez fitu pikowego, nieforsujące.', false, 0.9)];
+    return [make(bid(1, 'NT'), 10, '1S-1NT', '1NT — 7–9(10) HCP, no spade fit, not forcing.', '1BA — 7–9(10) PC, bez fitu pikowego, nieforsująca.', false, 0.9)];
   }
-  return [make(pass(), 20, '1S-pass', 'Pass — too weak to respond.', 'Pas — zbyt słabo na odpowiedź.', false, 0.7)];
+  return [make(pass(), 20, '1S-pass', 'Pass — too weak to respond.', 'Pas — ręka zbyt słaba na odpowiedź.', false, 0.7)];
 }
 
 function respondTo1NT(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -205,16 +205,16 @@ function respondTo1NT(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const majors = s.H >= 4 || s.S >= 4;
 
   if (s.H >= 5) {
-    return [make(bid(2, 'D'), 5, '1NT-2D-transfer-hearts', '2♦ — transfer to hearts: at least five hearts, any strength. Partner bids 2♥.', '2♦ — teksas na kiery: co najmniej pięć kierów, nawet od 0 PC. Partner licytuje 2♥.', true, 0.95)];
+    return [make(bid(2, 'D'), 5, '1NT-2D-transfer-hearts', '2♦ — transfer to hearts: at least five hearts, any strength. Partner bids 2♥.', '2♦ — teksas na kiery: co najmniej pięć kierów, bez względu na siłę. Partner licytuje 2♥.', true, 0.95)];
   }
   if (s.S >= 5) {
-    return [make(bid(2, 'H'), 5, '1NT-2H-transfer-spades', '2♥ — transfer to spades: at least five spades, any strength. Partner bids 2♠.', '2♥ — teksas na piki: co najmniej pięć pików, nawet od 0 PC. Partner licytuje 2♠.', true, 0.95)];
+    return [make(bid(2, 'H'), 5, '1NT-2H-transfer-spades', '2♥ — transfer to spades: at least five spades, any strength. Partner bids 2♠.', '2♥ — teksas na piki: co najmniej pięć pików, bez względu na siłę. Partner licytuje 2♠.', true, 0.95)];
   }
   if (s.C >= 6) {
-    return [make(bid(2, 'S'), 5, '1NT-2S-transfer-clubs', '2♠ — transfer to clubs: at least six clubs, any strength. Partner bids 3♣.', '2♠ — teksas na trefle: co najmniej sześć trefli, nawet od 0 PC. Partner licytuje 3♣.', true, 0.95)];
+    return [make(bid(2, 'S'), 5, '1NT-2S-transfer-clubs', '2♠ — transfer to clubs: at least six clubs, any strength. Partner bids 3♣.', '2♠ — teksas na trefle: co najmniej sześć trefli, bez względu na siłę. Partner licytuje 3♣.', true, 0.95)];
   }
   if (s.D >= 6) {
-    return [make(bid(3, 'C'), 5, '1NT-3C-transfer-diamonds', '3♣ — transfer to diamonds: at least six diamonds, any strength. Partner bids 3♦.', '3♣ — teksas na kara: co najmniej sześć kar, nawet od 0 PC. Partner licytuje 3♦.', true, 0.95)];
+    return [make(bid(3, 'C'), 5, '1NT-3C-transfer-diamonds', '3♣ — transfer to diamonds: at least six diamonds, any strength. Partner bids 3♦.', '3♣ — teksas na kara: co najmniej sześć kar, bez względu na siłę. Partner licytuje 3♦.', true, 0.95)];
   }
   if (h >= 8 && majors) {
     return [make(bid(2, 'C'), 5, '1NT-2C-stayman', '2♣ — Stayman: 8+ HCP, asking for a four-card major. You must hold at least one four-card major.', '2♣ — Stayman: od 8 PC, pytanie o czwórkę starszą. Pytający musi mieć co najmniej jedną czwórkę starszą.', true, 0.95)];
@@ -307,15 +307,15 @@ function respondTo2NT(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.H >= 4 || s.S >= 4) return [make(bid(3, 'C'), 5, '2NT-3C-stayman', '3♣ — Stayman: 3+ HCP, asking for a four-card major; you must hold at least one four-card major.', '3♣ — Stayman: od 3 PC, pytanie o czwórkę starszą; musisz mieć co najmniej jedną czwórkę starszą.', true, 0.95)];
   if (h >= 3 && h <= 4) return [make(bid(3, 'NT'), 10, '2NT-3NT', '3NT — 3–4 HCP, balanced, no four-card major, to play.', '3BA — 3–4 PC, zrównoważony, bez czwórki starszej, kontrakt.', false, 0.9)];
   if (h >= 5) return [make(bid(4, 'C'), 10, '2NT-4C-gerber', '4♣ — Gerber: asking for aces.', '4♣ — Gerber: pytanie o asy.', true, 0.9)];
-  return [make(pass(), 10, '2NT-pass', 'Pass — balanced and not enough for slam investigation.', 'Pas — zrównoważony i za mało na szukanie szlemika.', false, 0.8)];
+  return [make(pass(), 10, '2NT-pass', 'Pass — balanced and not enough for slam investigation.', 'Pas — ręka zrównoważona i za mało na szukanie szlemika.', false, 0.8)];
 }
 
 function respondTo3NT(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const s = analysis.features.shape;
-  if (s.H >= 6) return [make(bid(4, 'H'), 10, '3NT-4H', '4♥ — natural, a long heart suit; to play.', '4♥ — naturalne, długi kolor kierowy; kontrakt.', false, 0.9)];
-  if (s.S >= 6) return [make(bid(4, 'S'), 10, '3NT-4S', '4♠ — natural, a long spade suit; to play.', '4♠ — naturalne, długi kolor pikowy; kontrakt.', false, 0.9)];
+  if (s.H >= 6) return [make(bid(4, 'H'), 10, '3NT-4H', '4♥ — natural, a long heart suit; to play.', '4♥ — odzywka naturalna: długi kolor kierowy; kontrakt.', false, 0.9)];
+  if (s.S >= 6) return [make(bid(4, 'S'), 10, '3NT-4S', '4♠ — natural, a long spade suit; to play.', '4♠ — odzywka naturalna: długi kolor pikowy; kontrakt.', false, 0.9)];
   if (s.D >= 3) return [make(bid(4, 'C'), 10, '3NT-4C-passcorrect', '4♣ — pass/correct: partner passes with clubs or corrects to 4♦/5♦ with diamonds.', '4♣ — do koloru partnera: partner pasuje z treflami lub znosi do 4♦/5♦ z karami.', true, 0.9)];
-  return [make(pass(), 10, '3NT-pass', 'Pass — you have club tolerance and stoppers; partner’s long minor should run.', 'Pas — masz tolerancję trefli i zatrzymania; długi kolor partnera powinien działać.', false, 0.9)];
+  return [make(pass(), 10, '3NT-pass', 'Pass — you have club tolerance and stoppers; partner’s long minor should run.', 'Pas — masz tolerancję trefli i zatrzymania; długi młodszy kolor partnera powinien się wyrobić.', false, 0.9)];
 }
 
 export function responseToOpening(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -327,29 +327,29 @@ export function responseToOpening(ctx: BidContext, analysis: Analysis): BidSugge
       if (call.level === 1) return respondTo1C(ctx, analysis);
       if (call.level === 2) return respondTo2C(ctx, analysis);
       if (call.level === 3) return [make(pass(), 10, 'preempt-pass', 'Pass — partner has a pre-empt; no constructive move is available.', 'Pas — partner blokuje; brak konstruktywnej odzywki.', false, 0.8)];
-      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
+      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
     case 'D':
       if (call.level === 1) return respondTo1D(ctx, analysis);
       if (call.level === 2) return respondToWeakTwo(ctx, analysis, 'D');
       if (call.level === 3) {
-        if (analysis.features.stoppers.S && analysis.features.stoppers.H && hcp(analysis) >= 10) return [make(bid(3, 'NT'), 10, 'preempt-3NT', '3NT — stoppers in the majors and enough values, to play.', '3BA — zatrzymania w starszych i wystarczające wartości, kontrakt.', false, 0.85)];
-        return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
+        if (analysis.features.stoppers.S && analysis.features.stoppers.H && hcp(analysis) >= 10) return [make(bid(3, 'NT'), 10, 'preempt-3NT', '3NT — stoppers in the majors and enough values, to play.', '3BA — zatrzymania w starszych i odpowiednia siła, kontrakt.', false, 0.85)];
+        return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
       }
-      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
+      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
     case 'H':
       if (call.level === 1) return respondTo1H(ctx, analysis);
       if (call.level === 2) return respondToWeakTwo(ctx, analysis, 'H');
-      if (call.level === 3) return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
-      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
+      if (call.level === 3) return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
+      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
     case 'S':
       if (call.level === 1) return respondTo1S(ctx, analysis);
       if (call.level === 2) return respondToWeakTwo(ctx, analysis, 'S');
-      if (call.level === 3) return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
-      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem.', false, 0.8)];
+      if (call.level === 3) return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
+      return [make(pass(), 10, 'preempt-pass', 'Pass — partner’s pre-empt is the final contract.', 'Pas — blok partnera jest kontraktem końcowym.', false, 0.8)];
     case 'NT':
       if (call.level === 1) return respondTo1NT(ctx, analysis);
       if (call.level === 2) return respondTo2NT(ctx, analysis);
       if (call.level === 3) return respondTo3NT(ctx, analysis);
-      return [make(pass(), 10, 'NT-pass', 'Pass — partner’s no-trump opening is the final contract.', 'Pas — otwarcie bez atu partnera jest kontraktem.', false, 0.8)];
+      return [make(pass(), 10, 'NT-pass', 'Pass — partner’s no-trump opening is the final contract.', 'Pas — otwarcie bez atu partnera jest kontraktem końcowym.', false, 0.8)];
   }
 }

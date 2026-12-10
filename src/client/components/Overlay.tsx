@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '../lib';
+import { useLang } from '../i18n';
 
 export function Overlay({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
@@ -25,6 +26,7 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useLang();
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -65,7 +67,7 @@ export function Modal({
                     {title && <h2 className="display-md">{title}</h2>}
                     {subtitle && <p className="mt-1 text-[0.82rem] muted">{subtitle}</p>}
                   </div>
-                  <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Close">
+                  <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label={t('Close', 'Zamknij')}>
                     <X size={17} />
                   </button>
                 </div>
@@ -95,6 +97,7 @@ export function Drawer({
   side?: 'right' | 'bottom';
   footer?: ReactNode;
 }) {
+  const { t } = useLang();
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -129,7 +132,7 @@ export function Drawer({
               {title && (
                 <div className="drawer-head">
                   <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
-                  <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+                  <button type="button" className="icon-btn" onClick={onClose} aria-label={t('Close', 'Zamknij')}>
                     <X size={17} />
                   </button>
                 </div>

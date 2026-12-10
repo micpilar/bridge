@@ -48,7 +48,7 @@ export function Toasts() {
               >
                 {t('Join', 'Dołącz')}
               </button>
-              <button type="button" className="icon-btn !h-8 !w-8" onClick={dismissInvite} aria-label="Dismiss">
+              <button type="button" className="icon-btn !h-8 !w-8" onClick={dismissInvite} aria-label={t('Dismiss', 'Zamknij')}>
                 <X size={14} />
               </button>
             </motion.div>
@@ -75,7 +75,7 @@ export function Toasts() {
                   {toast.actionLabel}
                 </button>
               )}
-              <button type="button" className="icon-btn !h-7 !w-7 !border-0" onClick={dismissToast} aria-label="Dismiss">
+              <button type="button" className="icon-btn !h-7 !w-7 !border-0" onClick={dismissToast} aria-label={t('Dismiss', 'Zamknij')}>
                 <X size={14} />
               </button>
             </motion.div>

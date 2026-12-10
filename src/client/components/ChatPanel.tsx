@@ -6,11 +6,18 @@ import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
 import { cn } from '../lib';
 
-const EMOTES = ['Nice bid!', 'Well played!', 'Good luck!', 'Thank you!', 'Oops!', 'Well defended!'];
+const EMOTES: Array<{ en: string; pl: string }> = [
+  { en: 'Nice bid!', pl: 'Dobra odzywka!' },
+  { en: 'Well played!', pl: 'Dobra rozgrywka!' },
+  { en: 'Good luck!', pl: 'Powodzenia!' },
+  { en: 'Thank you!', pl: 'Dziękuję!' },
+  { en: 'Oops!', pl: 'Ups!' },
+  { en: 'Well defended!', pl: 'Dobra obrona!' }
+];
 
 export function ChatPanel({ room, className }: { room: RoomView; className?: string }) {
   const sendChat = useApp((state) => state.sendChat);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [text, setText] = useState('');
   const [showEmotes, setShowEmotes] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -36,7 +43,7 @@ export function ChatPanel({ room, className }: { room: RoomView; className?: str
           if (message.seat === 'system') {
             return (
               <div key={message.id} className="chat-bubble system text-center">
-                {message.text}
+                {lang === 'pl' ? message.textPl ?? message.text : message.text}
               </div>
             );
           }
@@ -60,15 +67,15 @@ export function ChatPanel({ room, className }: { room: RoomView; className?: str
         <div className="flex flex-wrap gap-1 border-t border-[var(--line)] px-2 py-2">
           {EMOTES.map((emote) => (
             <button
-              key={emote}
+              key={emote.en}
               type="button"
               className="chip hover:border-[var(--accent)]"
               onClick={() => {
-                sendChat(emote, true);
+                sendChat(lang === 'pl' ? emote.pl : emote.en, true);
                 setShowEmotes(false);
               }}
             >
-              {emote}
+              {lang === 'pl' ? emote.pl : emote.en}
             </button>
           ))}
         </div>

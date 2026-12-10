@@ -2,7 +2,7 @@ import type { Analysis, BidContext, BidSuggestion } from './core';
 import { bid, make, ourLastBid, pass, partnerLastOurBid, suitFit } from './core';
 import { slamContinuation } from './slam';
 import { callKey } from '../engine/auction';
-import type { Suit } from '../engine/types';
+import { SUIT_SYMBOLS, type Suit } from '../engine/types';
 
 function h(analysis: Analysis): number {
   return analysis.features.hcp;
@@ -467,7 +467,7 @@ function after2C2D(analysis: Analysis): BidSuggestion[] {
     return [B(3, 'C', 8, '2C-2D-2NT-3C', '3♣ — Stayman after the 25+ 2NT.', '3♣ — Stayman po 2BA 25+.', true)];
   }
   if (last === '3C' || last === '3D' || last === '3H' || last === '3S') {
-    if (suitFit(analysis.hand, last[1] as Suit, 3)) return [B(4, last[1] as Suit, 5, '2C-2D-fit', 'Fit in partner’s suit, to play.', 'Fit w kolorze partnera, kontrakt.')];
+    if (suitFit(analysis.hand, last[1] as Suit, 3)) return [B(4, last[1] as Suit, 5, '2C-2D-fit', 'Fit in partner’s suit, to play.', `4${SUIT_SYMBOLS[last[1] as Suit]} — fit w kolorze partnera, kontrakt.`)];
     return [B(3, 'NT', 8, '2C-2D-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
   return [P(20)];

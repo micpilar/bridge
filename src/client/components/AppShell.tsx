@@ -61,7 +61,7 @@ export function AppShell() {
       <header className={cn('topbar', isGame && 'room', scrolled && 'scrolled')}>
         <div className="topbar-inner">
           <Brand />
-          <nav className="nav-links" aria-label="Main navigation">
+          <nav className="nav-links" aria-label={t('Main navigation', 'Nawigacja główna')}>
             {primaryNav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn('nav-link', isActive && 'active')}>
                 <item.icon size={15} />
@@ -70,7 +70,7 @@ export function AppShell() {
             ))}
           </nav>
           <div className="flex items-center gap-1.5">
-            <span className={cn('chip !px-2 !py-1 text-[0.6rem]', connection === 'online' ? 'accent' : '')} title={connection}>
+            <span className={cn('chip !px-2 !py-1 text-[0.6rem]', connection === 'online' ? 'accent' : '')} title={connection === 'online' ? t('Online', 'Online') : connection === 'connecting' ? t('Connecting', 'Łączenie') : t('Offline', 'Offline')}>
               <span className={cn('badge-dot', connection === 'online' && 'online')} />
               <span className="hidden sm:inline">{connection === 'online' ? t('Live', 'Online') : connection === 'connecting' ? t('Connecting', 'Łączenie') : t('Offline', 'Offline')}</span>
             </span>
@@ -117,7 +117,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <nav className={cn('bottom-nav', isGame && '!hidden')} aria-label="Mobile navigation">
+      <nav className={cn('bottom-nav', isGame && '!hidden')} aria-label={t('Mobile navigation', 'Nawigacja mobilna')}>
         {bottomNav.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn('bottom-nav-item', isActive && 'active')}>
             <item.icon size={19} strokeWidth={2.1} />

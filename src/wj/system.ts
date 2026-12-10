@@ -123,7 +123,7 @@ export function suggestBids(ctx: BidContext): BidSuggestion[] {
   const legal = legalSuggestions(ctx, candidates);
   return legal.length
     ? legal
-    : [make(pass(), 1, 'pass-forced', 'Pass — the only legal call.', 'Pas — jedyna legalna odzywka.', false, 1)];
+    : [make(pass(), 1, 'pass-forced', 'Pass — the only legal call.', 'Pas — jedyna dozwolona odzywka.', false, 1)];
 }
 
 /** Pick a call for a bot or for auto-play. */
@@ -162,14 +162,14 @@ export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explana
     return {
       alert: false,
       explanation: `${call.level}${call.strain} — natural call; no specific WJ Mini meaning in this sequence.`,
-      explanationPl: `${call.level}${call.strain} — odzywka naturalna; brak szczególnego znaczenia WJ Mini w tej sekwencji.`
+      explanationPl: `${call.level}${call.strain === 'NT' ? 'BA' : call.strain} — odzywka naturalna; brak szczególnego znaczenia WJ Mini w tej sekwencji.`
     };
   }
   if (call.type === 'double') {
     return { alert: true, explanation: 'Double — takeout or penalty, according to context.', explanationPl: 'Kontra — wywoławcza lub karna, zależnie od kontekstu.' };
   }
   if (call.type === 'redouble') {
-    return { alert: true, explanation: 'Redouble — strength and penalty interest.', explanationPl: 'Rekontra — siła i zainteresowanie karną.' };
+    return { alert: true, explanation: 'Redouble — strength and penalty interest.', explanationPl: 'Rekontra — siła i zainteresowanie kontrą karną.' };
   }
   return { alert: false, explanation: 'Pass.', explanationPl: 'Pas.' };
 }

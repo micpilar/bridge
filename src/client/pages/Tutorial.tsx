@@ -78,12 +78,12 @@ export function TutorialPage() {
         <h1 className="display-lg mt-3">{t('Bridge is simpler once someone tells you what to look at.', 'Brydż jest prostszy, gdy ktoś powie Ci, na co patrzeć.')}</h1>
         <p className="mt-3 max-w-3xl text-[0.9rem] leading-relaxed muted">
           {t(
-            'This guide teaches the table, the auction, and — most importantly — what to actually do when the cards are on the table. WJ Mini is a complete Polish club system; the engine implements the full mini chart declared in the source PDF, and falls back to natural bridge with an explanation when a sequence is not covered.',
-            'Ten przewodnik uczy stołu, licytacji i — co najważniejsze — co naprawdę robić, gdy karty leżą na stole. WJ Mini to kompletny polski system treflowy; silnik implementuje pełną mini-tabelę z PDF-a, a gdy sekwencja nie jest opisana, przechodzi na naturalnego brydża i wyjaśnia dlaczego.'
+            'This guide teaches the table, the auction, and — most importantly — what to actually do when the cards are on the table. WJ Mini is a complete Polish club system; the engine implements the full mini chart declared in the source PDF, and falls back to natural bidding with an explanation when a sequence is not covered.',
+            'Ten przewodnik uczy stołu, licytacji i — co najważniejsze — co naprawdę robić, gdy karty leżą na stole. WJ Mini to kompletny polski system treflowy; silnik realizuje pełną mini-tabelę z PDF-a, a gdy sekwencja nie jest opisana, wraca do naturalnej licytacji i wyjaśnia, dlaczego.'
           )}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Try a solo table', 'Wypróbuj stół solo')}</Link>
+          <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Try a solo table', 'Wypróbuj stół z botami')}</Link>
           <a href="#play" className="btn btn-secondary">{t('Jump to play', 'Przejdź do rozgrywki')} <ArrowRight size={15} /></a>
         </div>
       </div>
@@ -94,14 +94,14 @@ export function TutorialPage() {
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'Four players sit around the table in fixed partnerships: North–South and East–West. Each of you gets 13 cards. A deal is played as a sequence of 13 tricks; the highest card in the led suit wins, unless someone plays a trump.',
-                'Czterech graczy siedzi przy stole w stałych partnerstwach: North–South i East–West. Każdy dostaje 13 kart. Rozdanie to sekwencja 13 lew; wygrywa najwyższa karta w kolorze wyjścia, chyba że ktoś zagra atutem.'
+                'Czterech graczy siedzi przy stole w stałych partnerstwach: NS i WE. Każdy dostaje 13 kart. Rozdanie to sekwencja 13 lew; wygrywa najwyższa karta w kolorze wyjścia, chyba że ktoś przebije atutem.'
               )}
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               {[
-                { title: t('Declarer', 'Rozgrywający'), body: t('The player who first bid the final strain for their side. They play both their own hand and dummy’s.', 'Gracz, który pierwszy zgłosił końcowy kolor swojej strony. Gra zarówno swoją ręką, jak i ręką dziadka.') },
+                { title: t('Declarer', 'Rozgrywający'), body: t('The player who first bid the final strain for their side. They play both their own hand and dummy’s.', 'Gracz, który pierwszy zgłosił końcowe miano swojej strony. Gra zarówno swoją ręką, jak i ręką dziadka.') },
                 { title: t('Dummy', 'Dziadek'), body: t('Declarer’s partner. Their hand goes face-up after the opening lead; declarer chooses the cards.', 'Partner rozgrywającego. Jego karty odkrywa się po pierwszym wyjściu; rozgrywający wybiera karty.') },
-                { title: t('Defenders', 'Obrońcy'), body: t('The other partnership. They try to take enough tricks to defeat the contract.', 'Drugie partnerstwo. Próbują wziąć wystarczająco lew, by położyć kontrakt.') }
+                { title: t('Defenders', 'Obrońcy'), body: t('The other partnership. They try to take enough tricks to defeat the contract.', 'Drugie partnerstwo. Próbują wziąć wystarczająco lew, by obłożyć kontrakt.') }
               ].map((item) => (
                 <div key={item.title} className="stat-tile">
                   <p className="text-[0.78rem] font-extrabold">{item.title}</p>
@@ -110,8 +110,8 @@ export function TutorialPage() {
               ))}
             </div>
             <div className="wj-note">
-              <strong className="text-[var(--ink)]">{t('Your seat rotates to the bottom.', 'Twoje miejsce obraca się na dół.')}</strong>{' '}
-              {t('The table always draws you at the bottom, partner at the top, opponents left and right — whichever compass seat you hold.', 'Stół zawsze rysuje Cię na dole, partnera na górze, przeciwników po bokach — niezależnie od tego, jakie miejsce zajmujesz na kompasie.')}
+              <strong className="text-[var(--ink)]">{t('Your seat rotates to the bottom.', 'Twoje miejsce jest zawsze na dole.')}</strong>{' '}
+              {t('The table always draws you at the bottom, partner at the top, opponents left and right — whichever compass seat you hold.', 'Stół zawsze rysuje Cię na dole, partnera na górze, przeciwników po bokach — niezależnie od tego, które miejsce zajmujesz.')}
             </div>
           </Section>
 
@@ -119,7 +119,7 @@ export function TutorialPage() {
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'The auction decides the contract: a level (1–7) and a strain (♣ ♦ ♥ ♠ or NT). Each bid must be higher than the last. Three passes end the auction. The side that bid the final contract supplies the declarer; the first player on that side to name the strain becomes declarer.',
-                'Licytacja ustala kontrakt: poziom (1–7) i kolor (♣ ♦ ♥ ♠ lub NT). Każda odzywka musi być wyższa od poprzedniej. Trzy pasy kończą licytację. Strona, która zgłosiła końcowy kontrakt, daje rozgrywającego; zostaje nim pierwszy gracz tej strony, który wymienił ten kolor.'
+                'Licytacja ustala kontrakt: poziom (1–7) i miano (♣ ♦ ♥ ♠ lub BA). Każda odzywka musi być wyższa od poprzedniej. Trzy pasy kończą licytację. Strona, która zgłosiła końcowy kontrakt, wyznacza rozgrywającego; zostaje nim pierwszy gracz tej strony, który zgłosił to miano.'
               )}
             </p>
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
@@ -127,15 +127,15 @@ export function TutorialPage() {
               <div className="flex flex-wrap gap-1.5">
                 {[
                   ['N', '1♣', true],
-                  ['E', 'Pass', false],
+                  ['E', t('Pass', 'Pas'), false],
                   ['S', '1♦', true],
-                  ['W', 'Pass', false],
-                  ['N', '1NT', false],
-                  ['E', 'Pass', false],
-                  ['S', '3NT', false],
-                  ['W', 'Pass', false],
-                  ['N', 'Pass', false],
-                  ['E', 'Pass', false]
+                  ['W', t('Pass', 'Pas'), false],
+                  ['N', t('1NT', '1BA'), false],
+                  ['E', t('Pass', 'Pas'), false],
+                  ['S', t('3NT', '3BA'), false],
+                  ['W', t('Pass', 'Pas'), false],
+                  ['N', t('Pass', 'Pas'), false],
+                  ['E', t('Pass', 'Pas'), false]
                 ].map(([seat, call, alert], index) => (
                   <span key={index} className={cn('call-pill !bg-[var(--surface-solid)] !text-[var(--ink)] !border-[var(--line)]', index === 6 && 'pulse-gold')}>
                     <span className="seat-tag">{seat}</span> {call}{alert ? ' !' : ''}
@@ -145,12 +145,12 @@ export function TutorialPage() {
               <p className="mt-2 text-[0.72rem] leading-relaxed muted">
                 {t(
                   '1♣ is the Polish strong club; 1♦ is the negative reply. 1NT shows 15–17 balanced, and South’s 3NT is the natural game raise. Tap any alerted call in the game to see its exact meaning.',
-                  '1♣ to polski silny trefl; 1♦ to odpowiedź negatywna. 1NT pokazuje 15–17 w zrównoważonej ręce, a 3NT Southa to naturalne podniesienie do końcówki. Dotknij każdej alertowanej odzywki w grze, aby zobaczyć jej dokładne znaczenie.'
+                  '1♣ to polski silny trefl; 1♦ to odpowiedź negatywna. 1BA pokazuje 15–17 PC w zrównoważonej ręce, a 3BA gracza S to naturalne podniesienie do końcówki. Dotknij każdej alertowanej odzywki w grze, aby zobaczyć jej dokładne znaczenie.'
                 )}
               </p>
             </div>
             <ul className="list-disc pl-5 text-[0.85rem] leading-relaxed muted">
-              <li>{t('Pass, double (X), and redouble (XX) are always available when legal. A double multiplies penalties; redouble multiplies them again.', 'Pas, kontra (X) i rekontra (XX) są dostępne, gdy są legalne. Kontra mnoży kary; rekontra mnoży je ponownie.')}</li>
+              <li>{t('Pass, double (X), and redouble (XX) are always available when legal. A double multiplies penalties; redouble multiplies them again.', 'Pas, kontra (X) i rekontra (XX) są dostępne, gdy są dozwolone. Kontra zwiększa wartość zapisu; rekontra zwiększa ją ponownie.')}</li>
               <li>{t('An exclamation mark marks a conventional call. The explanation is stored with the bid, in both languages.', 'Wykrzyknik oznacza odzywkę konwencyjną. Wyjaśnienie jest zapisane przy odzywce, w obu językach.')}</li>
               <li>{t('Do not worry about memorising everything: press Hint on your turn and the coach proposes a call with a reason.', 'Nie musisz uczyć się wszystkiego na pamięć: naciśnij Podpowiedź w swojej kolejce, a trener zaproponuje odzywkę wraz z uzasadnieniem.')}</li>
             </ul>
@@ -160,21 +160,21 @@ export function TutorialPage() {
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'The engine implements the WJ Mini chart from the supplied PDF. The summary below is the practical version; the game’s hint engine contains the full branching logic. If a sequence is not defined, the engine plays natural standard bridge and says so rather than inventing a convention.',
-                'Silnik implementuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, silnik gra naturalnym standardem i mówi o tym, zamiast wymyślać konwencję.'
+                'Silnik realizuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, silnik gra naturalnym standardem i mówi o tym, zamiast wymyślać konwencję.'
               )}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { title: t('1♣ — 18–22, any shape', '1♣ — 18–22, dowolny układ'), body: t('Polish club. Responses: 1♦ negative (0–7); 1♥/1♠/2♣/2♦ natural positives, 5+ cards; 1NT 8–11; 2NT 12–14; 3NT 15–17.', 'Polski trefl. Odpowiedzi: 1♦ negatywne (0–7); 1♥/1♠/2♣/2♦ naturalne pozytywne, 5+ kart; 1NT 8–11; 2NT 12–14; 3NT 15–17.') },
+                { title: t('1♣ — 18–22, any shape', '1♣ — 18–22, dowolny układ'), body: t('Polish club. Responses: 1♦ negative (0–7); 1♥/1♠/2♣/2♦ natural positives, 5+ cards; 1NT 8–11; 2NT 12–14; 3NT 15–17.', 'Polski trefl. Odpowiedzi: 1♦ negat (0–7); 1♥/1♠/2♣/2♦ naturalne pozytywne, 5+ kart; 1BA 8–11; 2BA 12–14; 3BA 15–17.') },
                 { title: t('1♦ — 12–17, 5+ diamonds', '1♦ — 12–17, 5+ kar'), body: t('May be a four-card suit only in the Polish club style when no other opening fits; the normal chart requires five.', 'Może być czterokartowy tylko w stylu polskim, gdy nic innego nie pasuje; normalna tabela wymaga pięciu.') },
-                { title: t('1♥ / 1♠ — 12–17, 5+ major', '1♥ / 1♠ — 12–17, 5+ starszy'), body: t('Five-card majors. Raise with fit and 6–9; 2NT is usually invitational or better with fit; splinters and Odwrotka continuations follow the chart.', 'Starsze pięciokartowe. Podniesienie z fitem i 6–9; 2NT zwykle inwit lub lepiej z fitem; splintery i dalsze odzywki po Odwrotce zgodnie z tabelą.') },
-                { title: t('1NT — 15–17 balanced', '1NT — 15–17 zrównoważone'), body: t('Stayman 2♣, transfers 2♦/2♥/2♠/3♣, Gerber 4♣, 4NT natural/invitational. After a double, system is off and bids are natural.', 'Stayman 2♣, transfery 2♦/2♥/2♠/3♣, Gerber 4♣, 4NT naturalne/inwitujące. Po kontrze system wyłączony, odzywki naturalne.') },
-                { title: t('2♣ — 23+ or Acol', '2♣ — 23+ lub Acol'), body: t('Strong artificial 2♣. 2♦ waiting; subsequent bids natural, 2NT balanced 23–24.', 'Silne sztuczne 2♣. 2♦ oczekujące; kolejne odzywki naturalne, 2NT zrównoważone 23–24.') },
-                { title: t('2♦/2♥/2♠ — weak two', '2♦/2♥/2♠ — słabe dwa'), body: t('6-card suit, 6–10 points. 2NT asks for shortness. Raise pre-emptively; new suits are natural and constructive.', 'Sześciokart, 6–10 punktów. 2NT pyta o krótkość. Podnieś zaporowo; nowe kolory naturalne i konstruktywne.') },
-                { title: t('2NT — 23–24 balanced', '2NT — 23–24 zrównoważone'), body: t('Transfers 3♦/3♥/3♠/4♣; 4♦ is Texas diamonds (the PDF’s 4♣ ambiguity is resolved to Gerber).', 'Transfery 3♦/3♥/3♠/4♣; 4♦ to Teksas na kara (niejednoznaczność 4♣ z PDF rozwiązano na Gerbera).') },
-                { title: t('3NT — Gambling', '3NT — hazard'), body: t('A solid seven-card minor, no outside ace or king. Partner passes with stoppers or bids 4♣ to ask for the suit.', 'Solidny siedmiokart młodszy, bez bocznego asa i króla. Partner pasuje ze zatrzymaniami lub licytuje 4♣, pytając o kolor.') },
-                { title: t('Doubles and overcalls', 'Kontry i wejścia'), body: t('Takeout double, Sputnik double, negative doubles, penalty doubles, 1NT overcall 15–17, jump overcalls weak, cue-bid stopper inquiry, Michaels where the chart allows.', 'Kontra wywoławcza, Sputnik, kontry negatywne, kary, wejście 1NT 15–17, skoki zaporowe, pytanie o zatrzymanie cue-bidem, Michaels tam, gdzie tabela pozwala.') },
-                { title: t('Slam tools', 'Narzędzia szlemowe'), body: t('Gerber 4♣ over NT; Blackwood 4NT and Hoyt 5NT with 1430/031 responses and king asks. Suit agreement is inferred from the auction.', 'Gerber 4♣ po NT; Blackwood 4NT i Hoyt 5NT z odpowiedziami 1430/031 i pytaniami o króle. Ustalenie koloru wynika z licytacji.') }
+                { title: t('1♥ / 1♠ — 12–17, 5+ major', '1♥ / 1♠ — 12–17, 5+ starszy'), body: t('Five-card majors. Raise with fit and 6–9; 2NT is usually invitational or better with fit; splinters and Odwrotka continuations follow the chart.', 'Starsze pięciokartowe. Podniesienie z fitem za 6–9 PC; 2BA to zwykle inwit lub lepsza karta z fitem; splintery i dalsze odzywki po Odwrotce zgodnie z tabelą.') },
+                { title: t('1NT — 15–17 balanced', '1BA — 15–17 zrównoważone'), body: t('Stayman 2♣, transfers 2♦/2♥/2♠/3♣, Gerber 4♣, 4NT natural/invitational. After a double, system is off and bids are natural.', 'Stayman 2♣, teksasy 2♦/2♥/2♠/3♣, Gerber 4♣, 4BA naturalne/inwitujące. Po kontrze system wyłączony, odzywki naturalne.') },
+                { title: t('2♣ — 23+ or Acol', '2♣ — 23+ lub Acol'), body: t('Strong artificial 2♣. 2♦ waiting; subsequent bids natural, 2NT balanced 23–24.', 'Silne sztuczne 2♣. 2♦ negat (oczekujące); kolejne odzywki naturalne, 2BA zrównoważone 23–24.') },
+                { title: t('2♦/2♥/2♠ — weak two', '2♦/2♥/2♠ — słabe dwa'), body: t('6-card suit, 6–10 points. 2NT asks for shortness. Raise pre-emptively; new suits are natural and constructive.', 'Sześciokart, 6–10 PC. 2BA pyta o krótkość. Podnieś zaporowo; nowe kolory naturalne i konstruktywne.') },
+                { title: t('2NT — 23–24 balanced', '2BA — 23–24 zrównoważone'), body: t('Transfers 3♦/3♥/3♠/4♣; 4♦ is Texas diamonds (the PDF’s 4♣ ambiguity is resolved to Gerber).', 'Teksasy 3♦/3♥/3♠/4♣; 4♦ to Teksas na kara (niejednoznaczność 4♣ z PDF rozwiązano na Gerbera).') },
+                { title: t('3NT — Gambling', '3BA — hazard'), body: t('A solid seven-card minor, no outside ace or king. Partner passes with stoppers or bids 4♣ to ask for the suit.', 'Solidny siedmiokart młodszy, bez bocznego asa i króla. Partner pasuje z zatrzymaniami lub licytuje 4♣, pytając o kolor.') },
+                { title: t('Doubles and overcalls', 'Kontry i wejścia'), body: t('Takeout double, Sputnik double, negative doubles, penalty doubles, 1NT overcall 15–17, jump overcalls weak, cue-bid stopper inquiry, Michaels where the chart allows.', 'Kontra wywoławcza, Sputnik, kontry negatywne, kontry karne, wejście 1BA 15–17, skoki zaporowe, pytanie o zatrzymanie cue bidem, Michaels tam, gdzie tabela pozwala.') },
+                { title: t('Slam tools', 'Narzędzia szlemowe'), body: t('Gerber 4♣ over NT; Blackwood 4NT and Hoyt 5NT with 1430/031 responses and king asks. Suit agreement is inferred from the auction.', 'Gerber 4♣ po BA; Blackwood 4BA i Hoyt 5BA z odpowiedziami 1430/031 i pytaniami o króle. Uzgodnienie koloru wynika z licytacji.') }
               ].map((item) => (
                 <div key={item.title} className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
                   <p className="text-[0.8rem] font-extrabold text-[var(--ink)]">{item.title}</p>
@@ -185,7 +185,7 @@ export function TutorialPage() {
             <div className="wj-note">
               {t(
                 'The 2NT chart lists 4♣ twice — once as Gerber and once as diamonds. The engine uses 4♣ as Gerber and 4♦ as Texas diamonds, and shows that note in the bidding hints.',
-                'Tabela po 2NT wymienia 4♣ dwukrotnie — raz jako Gerber, raz jako kara. Silnik używa 4♣ jako Gerbera, a 4♦ jako Teksasu na kara, i pokazuje tę uwagę w podpowiedziach licytacji.'
+                'Tabela po 2BA wymienia 4♣ dwukrotnie — raz jako Gerber, raz jako kara. Silnik używa 4♣ jako Gerbera, a 4♦ jako Teksasu na kara, i pokazuje tę uwagę w podpowiedziach licytacji.'
               )}
             </div>
           </Section>
@@ -200,7 +200,7 @@ export function TutorialPage() {
             <ol className="list-decimal space-y-2 pl-5 text-[0.85rem] leading-relaxed muted">
               <li>
                 <strong className="text-[var(--ink)]">{t('Look at the led suit.', 'Spójrz na kolor wyjścia.')}</strong>{' '}
-                {t('The first card of the trick sets the suit. If you have that suit, you must follow it. The game dims illegal cards automatically.', 'Pierwsza karta lewy wyznacza kolor. Jeśli masz ten kolor, musisz go dołożyć. Gra automatycznie przygasza nielegalne karty.')}
+                {t('The first card of the trick sets the suit. If you have that suit, you must follow it. The game dims illegal cards automatically.', 'Pierwsza karta lewy wyznacza kolor. Jeśli masz ten kolor, musisz go dołożyć. Gra automatycznie przygasza karty, których nie wolno zagrać.')}
               </li>
               <li>
                 <strong className="text-[var(--ink)]">{t('Decide whether to win.', 'Zdecyduj, czy brać lewę.')}</strong>{' '}
@@ -211,7 +211,7 @@ export function TutorialPage() {
                 {t('You may ruff with a trump or discard any card. Discarding is a signal: keep winners, throw losers.', 'Możesz przebić atutem albo zrzucić dowolną kartę. Zrzutka to sygnał: zachowuj lewy, wyrzucaj przegrywające.')}
               </li>
               <li>
-                <strong className="text-[var(--ink)]">{t('The winner leads next.', 'Zwycięzca lewy wychodzi jako następny.')}</strong>{' '}
+                <strong className="text-[var(--ink)]">{t('The winner leads next.', 'Zwycięzca lewy wychodzi do następnej.')}</strong>{' '}
                 {t('The trick stays visible for a moment, then the winner leads to the next one. Keep an eye on the trick counter and the contract target at the centre of the table.', 'Lewa pozostaje chwilę widoczna, potem zwycięzca wychodzi do kolejnej. Obserwuj licznik lew i cel kontraktu na środku stołu.')}
               </li>
             </ol>
@@ -227,7 +227,7 @@ export function TutorialPage() {
                 ))}
               </div>
               <p className="mt-2 text-center text-[0.72rem] leading-relaxed muted">
-                {t('West led a heart, North played the king, and East followed. If South follows, North wins — unless hearts are trumped later. The winner leads the next trick.', 'West wyszedł w kiery, North dołożył króla, East dołożył. Jeśli South dołoży, North bierze — chyba że później ktoś przebije kiery atutem. Zwycięzca wychodzi do następnej lewy.')}
+                {t('West led a heart, North played the king, and East followed. If South follows, North wins — unless hearts are trumped later. The winner leads the next trick.', 'W wyszedł w kiery, N dołożył króla, E dołożył 7♥. Jeśli S dołoży, N bierze — chyba że później ktoś przebije kiery atutem. Zwycięzca wychodzi do następnej lewy.')}
               </p>
             </div>
 
@@ -246,19 +246,19 @@ export function TutorialPage() {
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-[0.72rem] leading-relaxed muted">
                   <li>{t('Second hand plays low; third hand plays high when partner leads.', 'Drugi gracz kładzie nisko; trzeci wysoko, gdy partner wyszedł.')}</li>
                   <li>{t('Lead through dummy’s strength and towards its weakness.', 'Wychodź przez siłę dziadka, a w stronę jego słabości.')}</li>
-                  <li>{t('Do not overtake partner’s winning honour without a reason.', 'Nie przebijaj niepotrzebnie wygrywającej figury partnera.')}</li>
+                  <li>{t('Do not overtake partner’s winning honour without a reason.', 'Nie przejmuj bez potrzeby wygrywającej figury partnera.')}</li>
                   <li>{t('Cash a sure winner before switching; watch the trick count.', 'Weź pewną lewę, zanim zmienisz kolor; obserwuj licznik lew.')}</li>
                 </ul>
               </div>
             </div>
             <div className="wj-note">
               <strong className="text-[var(--ink)]">{t('When the choice is not obvious, ask the coach.', 'Gdy wybór nie jest oczywisty, zapytaj trenera.')}</strong>{' '}
-              {t('Press Hint during play. The coach ranks legal cards and explains the reason in plain language — cash the boss, win cheaply, duck, ruff, or discard the least useful card. The hint never forces you to follow it.', 'Naciśnij Podpowiedź w rozgrywce. Trener szereguje legalne karty i wyjaśnia powód prostym językiem — weź pewną lewę, wygraj tanio, przepuść, przebij albo zrzuć najmniej przydatną kartę. Podpowiedź nigdy nie zmusza Cię do jej wykonania.')}
+              {t('Press Hint during play. The coach ranks legal cards and explains the reason in plain language — cash the boss, win cheaply, duck, ruff, or discard the least useful card. The hint never forces you to follow it.', 'Naciśnij Podpowiedź w rozgrywce. Trener szereguje dozwolone karty i wyjaśnia powód prostym językiem — weź pewną lewę, wygraj tanio, przepuść, przebij albo zrzuć najmniej przydatną kartę. Podpowiedź nigdy nie zmusza Cię do jej wykonania.')}
             </div>
             <p className="text-[0.85rem] leading-relaxed muted">
               {t(
                 'You can claim when every remaining card is a winner: open the menu and choose Claim, then select how many tricks you will take. Concede ends the deal early if the contract is already doomed. Both actions are recorded in the match history.',
-                'Możesz zgłosić roszczenie, gdy każda pozostała karta jest wygrywająca: otwórz menu i wybierz Roszczenie, a następnie wskaż liczbę lew. Poddanie kończy rozdanie wcześniej, jeśli kontrakt jest już przegrany. Obie akcje trafiają do historii meczu.'
+                'Możesz zgłosić roszczenie, gdy każda pozostała karta jest wygrywająca: otwórz menu i wybierz Roszczenie, a następnie wskaż liczbę lew. Poddanie kończy rozdanie wcześniej, jeśli kontrakt jest już obłożony. Obie akcje trafiają do historii meczu.'
               )}
             </p>
           </Section>
@@ -272,7 +272,7 @@ export function TutorialPage() {
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               {[
-                { icon: BadgeHelp, title: t('Honour leads', 'Wyjścia spod figur'), body: t('Lead the top of a sequence, or a low card from length. Against NT, length is your friend.', 'Wychodź z góry sekwensu albo nisko z długości. Przeciw NT długość jest Twoim sprzymierzeńcem.') },
+                { icon: BadgeHelp, title: t('Honour leads', 'Wyjścia spod figur'), body: t('Lead the top of a sequence, or a low card from length. Against NT, length is your friend.', 'Wychodź z góry sekwensu albo nisko z długości. Przeciw BA długość jest Twoim sprzymierzeńcem.') },
                 { icon: Eye, title: t('Watch dummy', 'Obserwuj dziadka'), body: t('Dummy is visible to everyone. Lead through dummy’s tenaces, not into them.', 'Dziadek jest widoczny dla wszystkich. Wychodź przez jego widełki, a nie w nie.') },
                 { icon: MessageCircle, title: t('Keep the count', 'Licz lewy'), body: t('Count tricks for the defence. If declarer needs two more, find the two cards that can stop them.', 'Licz lewy obrony. Jeśli rozgrywający potrzebuje dwóch lew, znajdź dwie karty, które go zatrzymają.') }
               ].map((item) => (
@@ -289,9 +289,9 @@ export function TutorialPage() {
             <div className="space-y-2">
               {[
                 { title: t('Bid hints', 'Podpowiedzi licytacji'), body: t('Tap Hint on your turn. You get up to four suggested calls, ranked, with the WJ rule name and a plain-language explanation. Alerts mark conventions.', 'Naciśnij Podpowiedź w swojej kolejce. Dostajesz do czterech propozycji, uszeregowanych, z nazwą reguły WJ i wyjaśnieniem prostym językiem. Alerty oznaczają konwencje.') },
-                { title: t('Card hints', 'Podpowiedzi rozgrywki'), body: t('During play the coach ranks legal cards and explains the choice: cash, duck, ruff, draw trumps, or discard. The gold outline shows the first suggestion; the others are listed in the hint sheet.', 'W rozgrywce trener szereguje legalne karty i wyjaśnia wybór: weź, przepuść, przebij, ściągnij atuty albo zrzuć. Złota obwódka pokazuje pierwszą propozycję; pozostałe są w panelu podpowiedzi.') },
+                { title: t('Card hints', 'Podpowiedzi rozgrywki'), body: t('During play the coach ranks legal cards and explains the choice: cash, duck, ruff, draw trumps, or discard. The gold outline shows the first suggestion; the others are listed in the hint sheet.', 'W rozgrywce trener szereguje dozwolone karty i wyjaśnia wybór: weź, przepuść, przebij, ściągnij atuty albo zrzuć. Złota obwódka pokazuje pierwszą propozycję; pozostałe są w panelu podpowiedzi.') },
                 { title: t('Bid explanations', 'Wyjaśnienia odzywek'), body: t('Every alert stores its meaning. Tap an alerted bid in the auction history to reopen the explanation in English or Polish.', 'Każdy alert przechowuje znaczenie. Dotknij alertowanej odzywki w historii licytacji, aby ponownie otworzyć wyjaśnienie po polsku lub angielsku.') },
-                { title: t('Natural fallback', 'Naturalne przejście'), body: t('If the WJ Mini chart does not define a competitive sequence, the engine chooses a sound natural call and labels it as a natural fallback. It never pretends an undefined convention exists.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, silnik wybiera rozsądną naturalną odzywkę i oznacza ją jako naturalne przejście. Nigdy nie udaje, że nieistniejąca konwencja istnieje.') }
+                { title: t('Natural fallback', 'Naturalna odzywka'), body: t('If the WJ Mini chart does not define a competitive sequence, the engine chooses a sound natural call and labels it as a natural fallback. It never pretends an undefined convention exists.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, silnik wybiera rozsądną naturalną odzywkę i oznacza ją jako naturalną. Nigdy nie udaje, że nieistniejąca konwencja istnieje.') }
               ].map((item) => (
                 <div key={item.title} className="flex gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
                   <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
@@ -308,14 +308,14 @@ export function TutorialPage() {
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'Bridge supports Chicago (four deals, rotating vulnerability), rubber bridge, and a single deal. Solo defaults to Chicago. The scoreboard shows contract points, bonuses, penalties, and the running match total, with a breakdown in both languages.',
-                'Bridge obsługuje Chicago (cztery rozdania, zmienna strefa), rubber bridge i pojedyncze rozdanie. Solo domyślnie gra Chicago. Tablica wyników pokazuje punkty za kontrakt, premie, kary i sumę meczu, z rozbiciem w obu językach.'
+                'Bridge obsługuje Chicago (cztery rozdania, zmienne założenia), rober i pojedyncze rozdanie. Gra z botami domyślnie wybiera Chicago. Tablica wyników pokazuje punkty za kontrakt, premie, kary i sumę meczu, z rozbiciem w obu językach.'
               )}
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[0.85rem] leading-relaxed muted">
               <li>{t('Making a contract: trick points plus a game bonus if the contract reaches game, and slam bonuses at 6 or 7.', 'Wygrany kontrakt: punkty za lewy plus premia za dograną, jeśli kontrakt osiąga końcówkę, oraz premie szlemowe przy 6 lub 7.')}</li>
-              <li>{t('Undertricks: 50 per trick undoubled, 100 doubled, 200 redoubled; vulnerability increases doubled penalties.', 'Wpadki: 50 za lewę bez kontry, 100 z kontrą, 200 z rekontrą; strefa zwiększa kary z kontrą.')}</li>
+              <li>{t('Undertricks: 50 per trick undoubled, 100 doubled, 200 redoubled; vulnerability increases doubled penalties.', 'Kary za obłożenie: 50 za lewę bez kontry, 100 z kontrą, 200 z rekontrą; założenia zwiększają kary z kontrą.')}</li>
               <li>{t('Chicago carries partscores between deals; an unfinished partscore is worth 100 at the end. A game wipes both sides’ partscore.', 'Chicago przenosi częściówki między rozdaniami; niedokończona częściówka jest warta 100 na końcu. Dograna kasuje częściówki obu stron.')}</li>
-              <li>{t('Rated Elo matches require four signed-in humans and Chicago or rubber scoring. Bot games are always casual.', 'Rankingowe mecze Elo wymagają czterech zalogowanych graczy i punktacji Chicago lub rubber. Gry z botami są zawsze towarzyskie.')}</li>
+              <li>{t('Rated Elo matches require four signed-in humans and Chicago or rubber scoring. Bot games are always casual.', 'Rankingowe mecze Elo wymagają czterech zalogowanych graczy i punktacji Chicago lub rober. Gry z botami są zawsze towarzyskie.')}</li>
             </ul>
           </Section>
 
@@ -323,16 +323,16 @@ export function TutorialPage() {
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
                 'Open a public table to meet other players, or a private one and share its code. The host sets each seat to human, bot, or empty, and can change bot strength before the start. Seats you leave empty must be filled before the deal.',
-                'Otwórz publiczny stół, by poznać innych graczy, albo prywatny i udostępnij jego kod. Gospodarz ustawia każde miejsce jako człowieka, bota lub puste i może zmienić siłę botów przed startem. Puste miejsca trzeba wypełnić przed rozdaniem.'
+                'Otwórz publiczny stół, by poznać innych graczy, albo prywatny i udostępnij jego kod. Gospodarz ustawia każde miejsce jako gracza, bota lub puste miejsce i może zmienić siłę botów przed startem. Puste miejsca trzeba wypełnić przed rozdaniem.'
               )}
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[0.85rem] leading-relaxed muted">
-              <li>{t('Friends: add by username, accept requests, see presence, and invite someone straight into your room. Chat and quick emotes sit in the table drawer.', 'Znajomi: dodawaj po nazwie użytkownika, akceptuj zaproszenia, widz presence i zapraszaj bezpośrednio do pokoju. Czat i szybkie emotikony są w panelu stołu.')}</li>
+              <li>{t('Friends: add by username, accept requests, see presence, and invite someone straight into your room. Chat and quick emotes sit in the table drawer.', 'Znajomi: dodawaj po nazwie użytkownika, akceptuj zaproszenia, sprawdzaj, kto jest online, i zapraszaj bezpośrednio do stołu. Czat i szybkie emotikony są w panelu stołu.')}</li>
               <li>{t('Spectators see all four hands only when the deal is over; during play they see the same dummy and trick information as the table.', 'Widzowie widzą wszystkie cztery ręce dopiero po zakończeniu rozdania; w trakcie gry widzą dziadka i lewy tak samo jak stół.')}</li>
               <li>{t('Reconnect freely: your seat is held by your guest key or account. If you leave a lobby seat it opens again; during a match a bot covers absent players after a short clock.', 'Łącz się ponownie bez obaw: Twoje miejsce jest trzymane przez klucz gościa lub konto. Jeśli opuścisz miejsce w poczekalni, znów się otworzy; w trakcie meczu bot przejmie nieobecnego gracza po krótkim czasie.')}</li>
             </ul>
             <div className="flex flex-wrap gap-2 pt-1">
-              <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Start a solo match', 'Rozpocznij mecz solo')}</Link>
+              <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Start a solo match', 'Rozpocznij grę z botami')}</Link>
               <Link to="/friends" className="btn btn-secondary"><Users size={16} /> {t('Find friends', 'Znajdź znajomych')}</Link>
               {!useApp.getState().profile && (
                 <button type="button" className="btn btn-ghost" onClick={() => setAuthDialog('signin')}>{t('Create an optional account', 'Załóż opcjonalne konto')}</button>

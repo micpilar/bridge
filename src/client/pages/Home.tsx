@@ -24,7 +24,7 @@ import { cn, scoringLabel } from '../lib';
 const tips = [
   {
     en: 'After partner opens 1NT, 2♦ shows hearts. Responder completes the transfer before thinking about game.',
-    pl: 'Po otwarciu 1NT przez partnera 2♦ pokazuje kiery. Odpowiadający dopełnia transfer, zanim pomyśli o końcówce.'
+    pl: 'Po otwarciu 1BA przez partnera 2♦ pokazuje kiery. Odpowiadający najpierw dopełnia teksas, a dopiero potem myśli o końcówce.'
   },
   {
     en: 'A Sputnik double after their 1♠ overcall shows exactly four hearts — it does not promise extra strength.',
@@ -32,11 +32,11 @@ const tips = [
   },
   {
     en: 'With 18–22 points, WJ Mini opens the Polish 1♣. Partner’s 1♦ is negative; every other response is natural and positive.',
-    pl: 'Z 18–22 punktami WJ Mini otwiera polskie 1♣. 1♦ partnera jest negatywne; każda inna odpowiedź jest naturalna i pozytywna.'
+    pl: 'Z 18–22 PC WJ Mini otwiera 1♣ (polski trefl). 1♦ partnera to negat; każda inna odpowiedź jest naturalna i pozytywna.'
   },
   {
     en: 'When the auction is not covered by WJ Mini, the engine falls back to natural, standard bridge and tells you why.',
-    pl: 'Gdy licytacja nie jest opisana w WJ Mini, silnik przechodzi na naturalny, standardowy brydż i wyjaśnia dlaczego.'
+    pl: 'Gdy licytacja nie jest opisana w WJ Mini, silnik wraca do naturalnej, standardowej licytacji i wyjaśnia dlaczego.'
   }
 ];
 
@@ -48,7 +48,7 @@ export function HomePage() {
   const friends = useApp((state) => state.friends);
   const joinRoom = useApp((state) => state.joinRoom);
   const notify = useApp((state) => state.notify);
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [soloOpen, setSoloOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [code, setCode] = useState('');
@@ -87,7 +87,7 @@ export function HomePage() {
                   : t('Your completed match', 'Twój zakończony mecz')}
             </p>
             <p className="truncate text-[0.7rem] muted">
-              {room.name} · {room.code} · {scoringLabel(room.scoringMode)}
+              {room.name} · {room.code} · {scoringLabel(room.scoringMode, lang)}
             </p>
           </div>
           <ArrowRight size={17} className="text-[var(--accent)]" />
@@ -98,7 +98,7 @@ export function HomePage() {
         <div className="max-w-3xl">
           <span className="eyebrow">
             <Sparkles size={12} />
-            WJ Mini · Chicago · 3 bots
+            WJ Mini · Chicago · {t('3 bots', '3 boty')}
           </span>
           <h1 className="display-xl mt-4">{t('Bridge.', 'Brydż.')}</h1>
           <p className="mt-4 max-w-xl text-[0.94rem] leading-relaxed muted">
@@ -110,7 +110,7 @@ export function HomePage() {
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <button type="button" className="btn btn-primary btn-lg" onClick={() => setSoloOpen(true)}>
               <Spade size={18} />
-              {t('Play solo', 'Graj solo')}
+              {t('Play solo', 'Graj z botami')}
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={() => setCreateOpen(true)}>
               <Users size={17} />
@@ -124,7 +124,7 @@ export function HomePage() {
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.7rem] font-bold faint">
             <span className="inline-flex items-center gap-1.5"><Zap size={13} className="text-[var(--gold)]" /> {t('No download', 'Bez instalacji')}</span>
             <span className="inline-flex items-center gap-1.5"><Globe2 size={13} className="text-[var(--accent)]" /> EN / PL</span>
-            <span className="inline-flex items-center gap-1.5"><Smartphone size={13} /> {t('Mobile first', 'Najpierw mobile')}</span>
+            <span className="inline-flex items-center gap-1.5"><Smartphone size={13} /> {t('Mobile first', 'Na telefon')}</span>
             <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {t('Guest friendly', 'Gra bez konta')}</span>
           </div>
         </div>
@@ -135,7 +135,7 @@ export function HomePage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="section-label">{t('Live tables', 'Stoły na żywo')}</p>
-              <h2 className="display-md mt-1">{t('Pull up a chair', 'Dosiądź się do stołu')}</h2>
+              <h2 className="display-md mt-1">{t('Pull up a chair', 'Zajmij miejsce przy stole')}</h2>
             </div>
             <Link to="/rooms" className="btn btn-secondary btn-sm">
               {t('All tables', 'Wszystkie stoły')} <ArrowRight size={14} />
@@ -172,14 +172,14 @@ export function HomePage() {
                 className="input font-mono !text-[0.95rem] font-bold uppercase tracking-[0.18em]"
                 value={code}
                 onChange={(event) => setCode(event.target.value.toUpperCase().slice(0, 8))}
-                placeholder="TABLE"
-                aria-label={t('Room code', 'Kod pokoju')}
+                placeholder={t('CODE', 'KOD')}
+                aria-label={t('Room code', 'Kod stołu')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void join();
                 }}
               />
               <button type="button" className="btn btn-primary shrink-0" onClick={() => void join()} disabled={joining || !code.trim()}>
-                {t('Join', 'Wejdź')}
+                {t('Join', 'Dołącz')}
               </button>
             </div>
             <label className="mt-2 flex items-center gap-2 text-[0.7rem] font-semibold muted">
@@ -244,7 +244,7 @@ export function HomePage() {
           {
             icon: Users,
             title: t('A table for every group', 'Stół dla każdej ekipy'),
-            body: t('One human and three bots, two humans and two bots, or a full room with spectators and chat.', 'Jeden człowiek i trzy boty, dwóch ludzi i dwa boty albo pełny pokój z widzami i czatem.'),
+            body: t('One human and three bots, two humans and two bots, or a full room with spectators and chat.', 'Jeden gracz i trzy boty, dwóch graczy i dwa boty albo pełny stół z widzami i czatem.'),
             tone: 'text-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_12%,transparent)]'
           },
           {
@@ -265,11 +265,11 @@ export function HomePage() {
       </section>
 
       <footer className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[var(--line)] py-6 text-[0.68rem] faint sm:flex-row">
-        <span>© {new Date().getFullYear()} Bridge · WJ Mini by Sławomir Maciejewski</span>
+        <span>© {new Date().getFullYear()} Bridge · {t('WJ Mini by Sławomir Maciejewski', 'WJ Mini autorstwa Sławomira Maciejewskiego')} · {t('Built with OpenCode using DeepSeek V4.1 Flash Free', 'Zbudowane w OpenCode przy użyciu modelu DeepSeek V4.1 Flash Free')}</span>
         <div className="flex items-center gap-4">
           <Link to="/tutorial" className="hover:text-[var(--ink)]">{t('Tutorial', 'Samouczek')}</Link>
           <Link to="/settings" className="hover:text-[var(--ink)]">{t('Settings', 'Ustawienia')}</Link>
-          <span className="inline-flex items-center gap-1"><Copy size={11} /> {t('Share a table code', 'Kod stołu wystarczy')}</span>
+          <span className="inline-flex items-center gap-1"><Copy size={11} /> {t('Share a table code', 'Podziel się kodem stołu')}</span>
         </div>
       </footer>
 

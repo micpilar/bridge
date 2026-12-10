@@ -29,6 +29,7 @@ import type { RoomView, SeatConfig } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import {
+  botLevelLabel,
   callLabel,
   cardKey,
   cardLabel,
@@ -37,7 +38,9 @@ import {
   isVulnerableFor,
   scoringLabel,
   seatPosition,
+  sideLabel,
   sortCards,
+  strainLabel,
   vulnerabilityLabel
 } from '../lib';
 import { Avatar } from './Avatar';
@@ -75,7 +78,7 @@ function SeatPod({
   spectator?: boolean;
   won?: boolean;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const bot = config.kind === 'bot';
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', align === 'center' ? 'items-center' : align === 'right' ? 'items-end' : 'items-start')}>
@@ -88,8 +91,8 @@ function SeatPod({
           </div>
           <div className="seat-meta">
             <span>{seat}</span>
-            {config.kind === 'bot' ? <span> · {config.level ?? 'club'}</span> : null}
-            {vulnerable ? <span className="text-[#f0c884]"> · VUL</span> : null}
+            {config.kind === 'bot' ? <span> · {botLevelLabel(config.level ?? 'club', lang).toLowerCase()}</span> : null}
+            {vulnerable ? <span className="text-[#f0c884]"> · {t('VUL', 'PO PARTII')}</span> : null}
           </div>
         </div>
         <RoleChip role={role} />
@@ -104,6 +107,7 @@ function SeatPod({
 }
 
 function CallPill({ entry, onClick }: { entry: AuctionCall; onClick?: () => void }) {
+  const { t, lang } = useLang();
   const isPass = entry.call.type === 'pass';
   return (
     <button
@@ -114,10 +118,10 @@ function CallPill({ entry, onClick }: { entry: AuctionCall; onClick?: () => void
         isPass && 'opacity-55',
         entry.alert && 'border-[color-mix(in_srgb,var(--gold)_55%,transparent)] bg-[color-mix(in_srgb,var(--gold)_8%,transparent)]'
       )}
-      title={entry.alert ? 'Conventional call — tap for the meaning' : undefined}
+      title={entry.alert ? t('Conventional call — tap for the meaning', 'Odzywka konwencyjna — dotknij, aby poznać znaczenie') : undefined}
     >
       <span className="text-[0.52rem] font-black text-[var(--faint)]">{entry.seat}</span>
-      {callLabel(entry.call)}
+      {callLabel(entry.call, lang)}
       {entry.alert && <span className="text-[var(--gold)]">!</span>}
     </button>
   );
@@ -155,11 +159,11 @@ function AuctionHistory({
       {entry && (
         <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2.5 text-[0.73rem] leading-relaxed">
           <div className="mb-1 flex items-center gap-1.5">
-            <span className="font-extrabold">{entry.seat} · {callLabel(entry.call)}</span>
+            <span className="font-extrabold">{entry.seat} · {callLabel(entry.call, lang)}</span>
             {entry.alert
               ? <span className="chip gold !py-0 !text-[0.55rem]">{t('Convention', 'Konwencja')}</span>
               : <span className="chip !py-0 !text-[0.55rem]">{t('Natural / no alert', 'Naturalne / bez alertu')}</span>}
-            <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => onSelect(null)} aria-label="Close"><X size={13} /></button>
+            <button type="button" className="ml-auto text-[var(--faint)]" onClick={() => onSelect(null)} aria-label={t('Close', 'Zamknij')}><X size={13} /></button>
           </div>
           <p className="muted">
             {lang === 'pl'
@@ -186,8 +190,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const leaveRoom = useApp((state) => state.leaveRoom);
   const nextBoard = useApp((state) => state.nextBoard);
   const inviteFriend = useApp((state) => state.inviteFriend);
-  const { t } = useLang();
-  const { lang } = useLang();
+  const { t, lang } = useLang();
   void useTheme();
 
   const [chatOpen, setChatOpen] = useState(false);
@@ -337,7 +340,7 @@ export function GameTable({ room }: { room: RoomView }) {
     return (
       <div className="empty-state">
         <Loader2 className="animate-spin" size={22} />
-        <p>{t('Dealing the table…', 'Rozdawanie stołu…')}</p>
+        <p>{t('Dealing the cards…', 'Rozdawanie kart…')}</p>
       </div>
     );
   }
@@ -362,7 +365,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const myRole = spectator ? t('Spectator', 'Widz') : undefined;
   const winningSeat = showLastTrick ? activeReveal?.winner ?? null : null;
   const winnerPosition = winningSeat && play ? trickDirection(tableAnchor, winningSeat, play.dummy) : null;
-  const contractShort = play ? contractLabel(play.contract, false) : '';
+  const contractShort = play ? contractLabel(play.contract, lang, false) : '';
   const trickGoalText = (() => {
     if (!play) return '';
     if (spectator) {
@@ -381,7 +384,7 @@ export function GameTable({ room }: { room: RoomView }) {
         `Potrzebujesz ${declarerNeeds} lew, aby wygrać ${contractShort}.`
       );
     }
-    if (contractDown) return t('Contract down — take every undertrick.', 'Kontrakt obłożony — bierz każdą wpadkę.');
+    if (contractDown) return t('Contract down — take every trick.', 'Kontrakt obłożony — bierz każdą lewę.');
     if (contractMade) return t('Contract made.', 'Kontrakt wygrany.');
     return t(
       `You need ${defenceNeeds} more tricks to set ${contractShort}.`,
@@ -395,7 +398,7 @@ export function GameTable({ room }: { room: RoomView }) {
       if (seat === play.dummy) return t('Dummy', 'Dziadek');
       return t('Defence', 'Obrona');
     }
-    if (board.status === 'auction' && seat === board.dealer) return t('Dealer', 'Rozdaje');
+    if (board.status === 'auction' && seat === board.dealer) return t('Dealer', 'Rozdający');
     return undefined;
   };
 
@@ -448,7 +451,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(room.code);
-      notify(t('Room code copied.', 'Kod pokoju skopiowany.'), 'success');
+      notify(t('Room code copied.', 'Kod stołu skopiowany.'), 'success');
     } catch {
       notify(room.code);
     }
@@ -478,18 +481,18 @@ export function GameTable({ room }: { room: RoomView }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h1 className="truncate text-[0.92rem] font-extrabold">{room.name}</h1>
-              <button type="button" className="chip !py-0.5 !text-[0.58rem]" onClick={copyCode} title={t('Copy room code', 'Kopiuj kod pokoju')}>
+              <button type="button" className="chip !py-0.5 !text-[0.58rem]" onClick={copyCode} title={t('Copy room code', 'Kopiuj kod stołu')}>
                 {room.code} <Copy size={9} />
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.62rem] faint">
-              <span>{scoringLabel(game.mode)}</span>
+              <span>{scoringLabel(game.mode, lang)}</span>
               <span>·</span>
               <span>{t('Board', 'Rozdanie')} {board.boardNumber}/{game.boards.length}</span>
               <span>·</span>
-              <span>{t('Dealer', 'Rozdaje')} {board.dealer}</span>
+              <span>{t('Dealer', 'Rozdający')} {board.dealer}</span>
               <span>·</span>
-              <span className="vuln {board.vulnerability}">{vulnerabilityLabel(board.vulnerability)} {t('vul', 'strefa')}</span>
+              <span className="vuln {board.vulnerability}">{t('Vulnerability', 'Założenia')}: {vulnerabilityLabel(board.vulnerability, lang)}</span>
               <span>·</span>
               <span>{game.scores.NS} : {game.scores.EW}</span>
             </div>
@@ -626,10 +629,10 @@ export function GameTable({ room }: { room: RoomView }) {
                   {play && play.contract ? (
                     <>
                       <span className="contract-big">
-                        {contractLabel(play.contract, false)}
+                        {contractLabel(play.contract, lang, false)}
                       </span>
                       <span className="contract-sub">
-                        {t('by', 'przez')} {play.declarer} · {contractMade
+                        {t('by', 'rozgrywa')} {play.declarer} · {contractMade
                           ? t('contract made', 'kontrakt wygrany')
                           : contractDown
                             ? t('contract down', 'kontrakt obłożony')
@@ -647,7 +650,7 @@ export function GameTable({ room }: { room: RoomView }) {
                       <span className="mt-1 text-[0.58rem] font-bold opacity-70">
                         {play.status !== 'playing'
                           ? board.status === 'scored'
-                            ? t('Scored', 'Zaliczone')
+                            ? t('Scored', 'Rozliczone')
                             : t('Play complete', 'Rozgrywka zakończona')
                           : showLastTrick && winningSeat
                             ? `${t('Won by', 'Lewa dla')} ${room.seats[winningSeat].name ?? winningSeat}`
@@ -659,7 +662,7 @@ export function GameTable({ room }: { room: RoomView }) {
                   ) : (
                     <>
                       <span className="contract-sub">{t('Auction', 'Licytacja')}</span>
-                      <span className="contract-big">{bid ? callLabel(bid) : '—'}</span>
+                      <span className="contract-big">{bid ? callLabel(bid, lang) : '—'}</span>
                       <span className="text-[0.6rem] font-bold opacity-70">
                         {bidder ? `${bidder} · ${t('highest bid', 'najwyższa odzywka')}` : t('Waiting for the first bid', 'Czekamy na pierwszą odzywkę')}
                       </span>
@@ -702,7 +705,7 @@ export function GameTable({ room }: { room: RoomView }) {
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-[rgba(244,255,249,0.1)] pt-2 text-[0.6rem] font-bold text-[rgba(243,251,246,0.62)]">
             {play ? (
               <>
-                <span>{t('Tricks', 'Lewy')}: NS {play.tricksWon.NS} · EW {play.tricksWon.EW}</span>
+                <span>{t('Tricks', 'Lewy')}: {sideLabel('NS', lang)} {play.tricksWon.NS} · {sideLabel('EW', lang)} {play.tricksWon.EW}</span>
                 <span>{t('Trick', 'Lewa')} {play.tricks.length + 1}/13</span>
               </>
             ) : (
@@ -721,12 +724,12 @@ export function GameTable({ room }: { room: RoomView }) {
               <div>
                 <p className="text-[0.82rem] font-extrabold">{t('Auction', 'Licytacja')}</p>
                 <p className="text-[0.62rem] faint">
-                  {t('Full bidding history', 'Pełna historia licytacji')} · {t('Dealer', 'Rozdaje')} {board.dealer} · {vulnerabilityLabel(board.vulnerability)}
+                  {t('Full bidding history', 'Pełna historia licytacji')} · {t('Dealer', 'Rozdający')} {board.dealer} · {vulnerabilityLabel(board.vulnerability, lang)}
                 </p>
               </div>
             </div>
             {(play?.contract || board.result?.contract) && (
-              <span className="chip !py-1 !text-[0.62rem]">{contractLabel(play?.contract ?? board.result?.contract ?? null)}</span>
+              <span className="chip !py-1 !text-[0.62rem]">{contractLabel(play?.contract ?? board.result?.contract ?? null, lang)}</span>
             )}
           </div>
           <AuctionHistory
@@ -746,7 +749,7 @@ export function GameTable({ room }: { room: RoomView }) {
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]"><Sparkles size={15} /></span>
               <div>
                 <p className="text-[0.82rem] font-extrabold">{t('Auction', 'Licytacja')}</p>
-                <p className="text-[0.62rem] faint">{t('Dealer', 'Rozdaje')} {board.dealer} · {t('vulnerable', 'strefa')} {vulnerabilityLabel(board.vulnerability)}</p>
+                <p className="text-[0.62rem] faint">{t('Dealer', 'Rozdający')} {board.dealer} · {t('Vulnerability', 'Założenia')}: {vulnerabilityLabel(board.vulnerability, lang)}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -761,7 +764,7 @@ export function GameTable({ room }: { room: RoomView }) {
           <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-[0.66rem] font-extrabold">{t('Your hand', 'Twoja ręka')}</span>
-              <span className="text-[0.6rem] faint">{myHand.length} {t('cards', 'kart')} · {hcp(myHand)} HCP</span>
+              <span className="text-[0.6rem] faint">{myHand.length} {t('cards', 'kart')} · {hcp(myHand)} {t('HCP', 'PC')}</span>
             </div>
             <div className="hand fan auction-hand">
               {myHand.map((card, index) => (
@@ -783,17 +786,17 @@ export function GameTable({ room }: { room: RoomView }) {
               <div className="mb-1.5 flex items-center gap-1.5">
                 <Lightbulb size={13} className="text-[var(--gold)]" />
                 <span className="text-[0.7rem] font-extrabold">{t('WJ coach suggests', 'Trener WJ proponuje')}</span>
-                {wjWasFallback && <span className="chip !py-0 !text-[0.54rem]">{t('natural fallback', 'naturalne przejście')}</span>}
+                {wjWasFallback && <span className="chip !py-0 !text-[0.54rem]">{t('natural fallback', 'naturalna odzywka')}</span>}
               </div>
               <div className="space-y-1.5">
                 {hint.suggestions.slice(0, 4).map((suggestion, index) => (
                   <button
-                    key={`${callLabel(suggestion.call)}-${index}`}
+                    key={`${callLabel(suggestion.call, lang)}-${index}`}
                     type="button"
                     className="flex w-full items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-solid)] p-2 text-left transition hover:border-[var(--accent)]"
                     onClick={() => void chooseCall(suggestion.call)}
                   >
-                    <span className="grid h-7 min-w-8 place-items-center rounded-md bg-[var(--accent-soft)] px-1 font-display text-[0.9rem] font-semibold text-[var(--accent)]">{callLabel(suggestion.call)}</span>
+                    <span className="grid h-7 min-w-8 place-items-center rounded-md bg-[var(--accent-soft)] px-1 font-display text-[0.9rem] font-semibold text-[var(--accent)]">{callLabel(suggestion.call, lang)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1">
                         <span className="text-[0.73rem] font-extrabold">{lang === 'pl' ? suggestion.explanationPl : suggestion.explanation}</span>
@@ -805,7 +808,7 @@ export function GameTable({ room }: { room: RoomView }) {
                   </button>
                 ))}
               </div>
-              <p className="mt-1.5 text-[0.6rem] faint">{t('Tap a suggestion to bid it. You can always choose another legal call.', 'Dotknij propozycji, aby ją zalicytować. Zawsze możesz wybrać inną legalną odzywkę.')}</p>
+              <p className="mt-1.5 text-[0.6rem] faint">{t('Tap a suggestion to bid it. You can always choose another allowed call.', 'Dotknij propozycji, aby ją zalicytować. Zawsze możesz wybrać inną dozwoloną odzywkę.')}</p>
             </div>
           )}
 
@@ -824,7 +827,7 @@ export function GameTable({ room }: { room: RoomView }) {
                         disabled={!allowed}
                         onClick={() => void chooseCall(choice)}
                       >
-                        {level}<span className="suit-sym">{strain === 'NT' ? 'NT' : strain === 'S' ? '♠' : strain === 'H' ? '♥' : strain === 'D' ? '♦' : '♣'}</span>
+                        {level}<span className="suit-sym">{strainLabel(strain, lang)}</span>
                       </button>
                     );
                   })
@@ -835,7 +838,7 @@ export function GameTable({ room }: { room: RoomView }) {
                 <button type="button" className="bid-btn x-btn" disabled={!legalKeys.has('X')} onClick={() => void chooseCall({ type: 'double' })}>X</button>
                 <button type="button" className="bid-btn xx-btn" disabled={!legalKeys.has('XX')} onClick={() => void chooseCall({ type: 'redouble' })}>XX</button>
                 <button type="button" className="bid-btn" onClick={() => void requestHint()} disabled={hintLoading}>
-                  <Lightbulb size={12} /> {t('Hint', 'Hint')}
+                  <Lightbulb size={12} /> {t('Hint', 'Podpowiedź')}
                 </button>
               </div>
             </div>
@@ -902,7 +905,7 @@ export function GameTable({ room }: { room: RoomView }) {
 
             {spectator ? (
               <p className="px-2 py-4 text-center text-[0.75rem] faint">
-                {t('You are watching this deal. Dummy’s hand is visible above; all hands are revealed when it is scored.', 'Oglądasz to rozdanie. Ręka dziadka jest widoczna powyżej; wszystkie ręce odkrywane są po zaliczeniu.')}
+                {t('You are watching this deal. Dummy’s hand is visible above; all hands are revealed when it is scored.', 'Oglądasz to rozdanie. Ręka dziadka jest widoczna powyżej; wszystkie ręce odkrywane są po rozliczeniu.')}
               </p>
             ) : viewerIsDummy && !playingDeclarerHand ? (
               <p className="px-2 py-4 text-center text-[0.75rem] faint">
@@ -959,7 +962,7 @@ export function GameTable({ room }: { room: RoomView }) {
                   <span className="text-[0.74rem] font-extrabold">{t('Coach’s cards', 'Karty trenera')}</span>
                   <span className="chip !py-0 !text-[0.54rem]">{hint.cards[0]?.rule}</span>
                 </div>
-                <button type="button" className="text-[var(--faint)]" onClick={() => setHint(null)} aria-label="Close"><X size={14} /></button>
+                <button type="button" className="text-[var(--faint)]" onClick={() => setHint(null)} aria-label={t('Close', 'Zamknij')}><X size={14} /></button>
               </div>
               <div className="space-y-1.5">
                 {hint.cards.map((entry, index) => (
@@ -991,9 +994,9 @@ export function GameTable({ room }: { room: RoomView }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="section-label">{t('Board result', 'Wynik rozdania')} · {board.boardNumber}</p>
-              <h2 className="display-md mt-0.5">{contractLabel(board.result.contract)}</h2>
+              <h2 className="display-md mt-0.5">{contractLabel(board.result.contract, lang)}</h2>
               <p className="mt-1 text-[0.78rem] muted">
-                {board.result.tricksTaken} {t('tricks', 'lew')} · {board.result.made ? t('contract made', 'kontrakt wygrany') : t('contract defeated', 'kontrakt przegrany')}
+                {board.result.tricksTaken} {t('tricks', 'lew')} · {board.result.made ? t('contract made', 'kontrakt wygrany') : t('contract defeated', 'kontrakt obłożony')}
                 {board.result.passedOut ? ` · ${t('passed out', 'odpasowane')}` : ''}
               </p>
             </div>
@@ -1039,7 +1042,7 @@ export function GameTable({ room }: { room: RoomView }) {
             <p className="text-[0.67rem] faint">
               {game.status === 'finished'
                 ? t('The match is complete.', 'Mecz jest zakończony.')
-                : t('The next board deals automatically, or move on now.', 'Kolejne rozdanie rozdane zostanie automatycznie albo przejdź dalej teraz.')}
+                : t('The next board deals automatically. You can also move on now.', 'Kolejne rozdanie zostanie rozdane automatycznie. Możesz też przejść dalej od razu.')}
             </p>
             {game.status !== 'finished' && <button type="button" className="btn btn-primary btn-sm" onClick={nextBoard}>{t('Next board', 'Następne rozdanie')} <ChevronRight size={14} /></button>}
           </div>
@@ -1108,7 +1111,7 @@ export function GameTable({ room }: { room: RoomView }) {
         open={claimOpen}
         onClose={() => setClaimOpen(false)}
         title={t('Claim the remaining tricks', 'Zgłoś pozostałe lewy')}
-        subtitle={t('A claim is accepted immediately. The other side gets the tricks you do not claim.', 'Roszczenie jest przyjmowane od razu. Przeciwnicy dostają lewy, których nie zgłosisz.')}
+        subtitle={t('A claim is accepted immediately. The other side gets the tricks you do not claim.', 'Roszczenie jest przyjmowane od razu. Druga strona dostaje lewy, które nie zostaną zgłoszone.')}
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-ghost" onClick={() => setClaimOpen(false)}>{t('Cancel', 'Anuluj')}</button>
@@ -1169,7 +1172,7 @@ export function GameTable({ room }: { room: RoomView }) {
         }
       >
         <p className="text-[0.84rem] leading-relaxed muted">
-          {t('The remaining tricks go to the other side and the board is scored immediately. There is no undo.', 'Pozostałe lewy przechodzą na przeciwników, a rozdanie jest natychmiast zaliczane. Nie ma cofnięcia.')}
+          {t('The remaining tricks go to the other side and the board is scored immediately. There is no undo.', 'Pozostałe lewy przechodzą na drugą stronę, a rozdanie jest natychmiast rozliczane. Nie ma cofnięcia.')}
         </p>
       </Modal>
     </div>
@@ -1218,14 +1221,14 @@ function ScoreBoard({ room }: { room: RoomView }) {
       <div className="grid grid-cols-2 gap-2">
         {(['NS', 'EW'] as const).map((side) => (
           <div key={side} className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
-            <p className="text-[0.62rem] font-black uppercase tracking-wider faint">{side}</p>
+            <p className="text-[0.62rem] font-black uppercase tracking-wider faint">{sideLabel(side, lang)}</p>
             <p className="font-display text-[1.9rem] font-semibold leading-none">{game.scores[side]}</p>
-            <p className="mt-1 text-[0.6rem] faint">{game.games[side]} {t('games', 'gier')} · {game.legs[side]} {t('partial', 'część')}</p>
+            <p className="mt-1 text-[0.6rem] faint">{t('games', 'gry')}: {game.games[side]} · {t('partscores', 'częściówki')}: {game.legs[side]}</p>
           </div>
         ))}
       </div>
       <div className="flex items-center justify-between text-[0.7rem]">
-        <span className="muted">{scoringLabel(game.mode)}</span>
+        <span className="muted">{scoringLabel(game.mode, lang)}</span>
         <span className="chip">{game.boardsPlayed}/{game.boards.length} {t('boards', 'rozdań')}</span>
       </div>
       <div className="overflow-hidden rounded-xl border border-[var(--line)]">
@@ -1236,8 +1239,8 @@ function ScoreBoard({ room }: { room: RoomView }) {
             <div key={entry.index} className={cn('flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 last:border-0', current && 'bg-[var(--accent-soft)]')}>
               <span className="w-5 text-center text-[0.68rem] font-black faint">{entry.boardNumber}</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[0.72rem] font-extrabold">{entry.contract ? contractLabel(entry.contract) : entry.status === 'scored' ? t('Passed out', 'Odpasowane') : t('In progress', 'W trakcie')}</p>
-                <p className="text-[0.58rem] faint">{entry.dealer} · {vulnerabilityLabel(entry.vulnerability)}</p>
+                <p className="truncate text-[0.72rem] font-extrabold">{entry.contract ? contractLabel(entry.contract, lang) : entry.status === 'scored' ? t('Passed out', 'Odpasowane') : t('In progress', 'W trakcie')}</p>
+                <p className="text-[0.58rem] faint">{entry.dealer} · {vulnerabilityLabel(entry.vulnerability, lang)}</p>
               </div>
               <span className={cn('text-[0.72rem] font-extrabold', result && result.score < 0 ? 'text-[var(--danger)]' : result ? 'text-[var(--accent)]' : 'text-[var(--faint)]')}>
                 {result ? (result.score > 0 ? `+${result.score}` : result.score) : '—'}
@@ -1248,7 +1251,7 @@ function ScoreBoard({ room }: { room: RoomView }) {
       </div>
       {board?.result && (
         <div>
-          <p className="section-label">{t('Current board breakdown', 'Rozbicie bieżącego rozdania')}</p>
+          <p className="section-label">{t('Current board breakdown', 'Punkty bieżącego rozdania')}</p>
           <div className="mt-1">
             {board.result.breakdown.map((line, index) => (
               <div key={`${line.label}-${index}`} className="score-row">
@@ -1262,7 +1265,7 @@ function ScoreBoard({ room }: { room: RoomView }) {
       <div className="wj-note">
         {t(
           'Chicago carries partscores between the four deals; rubber continues until one side wins two games. The scoreboard is authoritative — it comes from the server engine.',
-          'Chicago przenosi częściówki między czterema rozdaniami; rubber trwa do dwóch wygranych gier. Tablica wyników jest wiążąca — pochodzi z silnika serwera.'
+          'Chicago przenosi częściówki między czterema rozdaniami; rober trwa do dwóch wygranych gier. Tablica wyników jest wiążąca — pochodzi z silnika serwera.'
         )}
       </div>
       <p className="text-center text-[0.62rem] faint">{t('Match ID', 'ID meczu')}: {game.matchId.slice(0, 12)}</p>

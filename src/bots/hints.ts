@@ -1,5 +1,5 @@
 import type { Card, PlayState, Seat, Suit } from '../engine/types';
-import { RANK_NAMES } from '../engine/types';
+import { RANK_NAMES, SUIT_SYMBOLS } from '../engine/types';
 import { partnerOf, sideOf } from '../engine/cards';
 import { cardsPlayed, legalCards, trickWinner, trumpSuit } from '../engine/play';
 import { chooseCard, isBoss } from './play';
@@ -14,7 +14,7 @@ export interface CardHint {
 }
 
 function cardName(card: Card): string {
-  return `${RANK_NAMES[card.rank]}${card.suit}`;
+  return `${RANK_NAMES[card.rank]}${SUIT_SYMBOLS[card.suit]}`;
 }
 
 function winnerOfTrick(state: PlayState): Seat | null {
@@ -46,8 +46,8 @@ function describeLead(state: PlayState, seat: Seat, card: Card): { text: string;
     };
   }
   return {
-    text: `Lead a low ${card.suit} towards length and strength.`,
-    pl: `Zagraj niskie ${card.suit} w stronę longer i siły.`,
+    text: `Lead a low ${SUIT_SYMBOLS[card.suit]} towards length and strength.`,
+    pl: `Zagraj nisko w ${SUIT_SYMBOLS[card.suit]} w stronę długości i siły.`,
     rule: 'lead-low'
   };
 }
