@@ -7,7 +7,7 @@ import { auctionComplete, currentBidder } from '../src/engine/auction';
 import { applyPlay, createPlayState, legalCards } from '../src/engine/play';
 import { chooseBid } from '../src/wj/system';
 import { chooseCard } from '../src/bots/play';
-import { analyseMatch } from '../src/shared/analysis';
+import { analyseMatch, equivalentCardGroups } from '../src/shared/analysis';
 
 function seededRng(seed = 1): Rng {
   let state = seed >>> 0;
@@ -102,6 +102,37 @@ describe('match analysis', () => {
       expect(counts.mistakes).toBe(items.filter((item) => item.verdict === 'mistake').length);
       expect(counts.tricksLost).toBe(items.reduce((total, item) => total + item.tricksLost, 0));
     }
+  });
+
+  it('groups touching cards in the same suit as one equivalent choice', () => {
+    const groups = equivalentCardGroups([
+      { suit: 'S', rank: 14 },
+      { suit: 'S', rank: 13 },
+      { suit: 'S', rank: 12 },
+      { suit: 'H', rank: 12 },
+      { suit: 'H', rank: 10 },
+      { suit: 'D', rank: 11 },
+      { suit: 'D', rank: 10 },
+      { suit: 'C', rank: 2 }
+    ]);
+    const ranks = groups.map((group) => group.map((card) => `${card.suit}${card.rank}`));
+    expect(ranks).toEqual([
+      ['S12', 'S13', 'S14'],
+      ['H10'],
+      ['H12'],
+      ['D10', 'D11'],
+      ['C2']
+    ]);
+  });
+
+  it('does not report Q/J as different when they are touching cards', () => {
+    const board = playBoard(14);
+    const analysis = analyseMatch([toSummary(board)]);
+    const touchingHonours = analysis.boards[0]!.items.find((item) => {
+      const ranks = [item.card.rank, item.bestCard.rank].sort((a, b) => a - b);
+      return item.card.suit === item.bestCard.suit && ranks[0] === 11 && ranks[1] === 12;
+    });
+    expect(touchingHonours).toBeUndefined();
   });
 
   it('ignores boards without a completed play', () => {

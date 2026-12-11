@@ -57,6 +57,34 @@ function cardKey(card: Card): string {
 }
 
 /**
+ * Group touching cards in the same suit. QJ, KQ or AKQ in one hand are
+ * interchangeable for trick-taking: no opponent can hold a rank between them,
+ * so keeping one or the other cannot change which tricks the side can win.
+ * The heuristic rollout can still diverge slightly for them, so treating each
+ * run as one choice prevents false "Q instead of J" mistakes.
+ */
+export function equivalentCardGroups(cards: Card[]): Card[][] {
+  const groups: Card[][] = [];
+  for (const suit of ['S', 'H', 'D', 'C'] as const) {
+    const suited = cards
+      .filter((card) => card.suit === suit)
+      .sort((a, b) => a.rank - b.rank);
+    let run: Card[] = [];
+    for (const card of suited) {
+      const previous = run[run.length - 1];
+      if (previous && card.rank === previous.rank + 1) {
+        run.push(card);
+      } else {
+        if (run.length > 0) groups.push(run);
+        run = [card];
+      }
+    }
+    if (run.length > 0) groups.push(run);
+  }
+  return groups;
+}
+
+/**
  * Play a card, then finish the deal with the same deterministic heuristic the
  * bots use. The result is the number of tricks the card's side would win from
  * this moment on. Comparing that number for every legal card gives a cheap,
@@ -84,16 +112,28 @@ function reviewCard(
   const actualKey = cardKey(card);
   if (!legal.some((candidate) => cardKey(candidate) === actualKey)) return null;
 
-  let bestCard = legal[0]!;
+  const groups = equivalentCardGroups(legal);
+  let actualValue = -Infinity;
   let bestValue = -Infinity;
-  let actualValue = 0;
-  for (const candidate of legal) {
-    const value = rolloutTricks(state, seat, candidate);
-    if (value > bestValue) {
-      bestValue = value;
-      bestCard = candidate;
+  let bestCard = legal[0]!;
+  for (const group of groups) {
+    // Use the best rollout in each touching run. The run is one equivalent
+    // choice, so a noisy +1 for one sibling must not turn the other into a
+    // reported mistake.
+    let groupValue = -Infinity;
+    let groupBest = group[0]!;
+    for (const candidate of group) {
+      const value = rolloutTricks(state, seat, candidate);
+      if (value > groupValue) {
+        groupValue = value;
+        groupBest = candidate;
+      }
     }
-    if (cardKey(candidate) === actualKey) actualValue = value;
+    if (group.some((candidate) => cardKey(candidate) === actualKey)) actualValue = groupValue;
+    if (groupValue > bestValue) {
+      bestValue = groupValue;
+      bestCard = groupBest;
+    }
   }
 
   const tricksLost = bestValue - actualValue;
