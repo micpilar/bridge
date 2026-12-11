@@ -20,7 +20,7 @@ export function SettingsPage() {
   const [name, setName] = useState(displayName);
   const defaults = (() => {
     try {
-      return JSON.parse(localStorage.getItem('bridge.defaults') ?? localStorage.getItem('aurora.defaults') ?? '{}') as { scoring?: string; botLevel?: string };
+      return JSON.parse(localStorage.getItem('bridge.defaults') ?? '{}') as { scoring?: string; botLevel?: string };
     } catch {
       return {};
     }

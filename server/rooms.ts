@@ -107,6 +107,8 @@ interface Room {
   timer: ReturnType<typeof setTimeout> | null;
   auctionDeadline: number | null;
   playDeadline: number | null;
+  /** Human seats ready to deal the next board. */
+  readySeats: Set<Seat>;
   finalized: boolean;
 }
 
@@ -413,6 +415,7 @@ export class RoomManager {
       selfKey: socket.data.playerKey,
       auctionDeadline: room.auctionDeadline,
       playDeadline: room.playDeadline,
+      readySeats: [...room.readySeats],
       createdAt: room.createdAt
     };
   }
@@ -475,6 +478,7 @@ export class RoomManager {
       timer: null,
       auctionDeadline: null,
       playDeadline: null,
+      readySeats: new Set(),
       finalized: false
     };
     let hostSeat: Seat | null = null;
@@ -624,6 +628,7 @@ export class RoomManager {
       }
     } else {
       this.reassignHost(room);
+      this.checkReady(room);
     }
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
@@ -682,6 +687,7 @@ export class RoomManager {
         }
       } else {
         this.reassignHost(room);
+        this.checkReady(room);
       }
       this.broadcast(room);
     }
@@ -781,6 +787,7 @@ export class RoomManager {
     room.status = 'playing';
     room.versusBots = SEATS.filter((seat) => room.seats[seat].kind === 'human').length === 1;
     room.undo = null;
+    room.readySeats.clear();
     room.finalized = false;
     room.auctionDeadline = null;
     room.playDeadline = null;
@@ -997,12 +1004,27 @@ export class RoomManager {
   next(socket: TypedSocket): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
+    if (room.match.status === 'finished') return { ok: false, error: 'The match is complete.' };
     const seat = this.seatOfMember(room, socket);
-    if (!seat && room.hostKey !== socket.data.playerKey) return { ok: false, error: 'Only players can advance.' };
+    if (!seat) return { ok: false, error: 'Only players can get ready.' };
     const board = currentBoard(room.match);
     if (!board || board.status !== 'scored') return { ok: false, error: 'The board is not finished.' };
-    this.advance(room);
+    room.readySeats.add(seat);
+    room.updatedAt = now();
+    if (!this.checkReady(room)) this.broadcast(room);
     return { ok: true };
+  }
+
+  /** Advance only when every connected human seat has asked to continue. */
+  private checkReady(room: Room): boolean {
+    if (!room.match || room.status !== 'playing') return false;
+    const board = currentBoard(room.match);
+    if (!board || board.status !== 'scored') return false;
+    const humans = SEATS.filter((seat) => room.seats[seat].kind === 'human' && room.seats[seat].connected);
+    if (humans.length === 0 || !humans.every((seat) => room.readySeats.has(seat))) return false;
+    room.readySeats.clear();
+    this.advance(room);
+    return true;
   }
 
   rematch(socket: TypedSocket): { ok: boolean; error?: string } {
@@ -1015,6 +1037,7 @@ export class RoomManager {
     room.status = 'lobby';
     room.match = null;
     room.undo = null;
+    room.readySeats.clear();
     room.finalized = false;
     room.chat = [];
     room.auctionDeadline = null;
@@ -1036,6 +1059,7 @@ export class RoomManager {
     }
     room.match = advanceMatch(room.match, Math.random);
     room.undo = null;
+    room.readySeats.clear();
     room.auctionDeadline = null;
     room.playDeadline = null;
     if (room.match.status === 'finished') {
@@ -1062,15 +1086,9 @@ export class RoomManager {
     if (!board) return;
 
     if (board.status === 'scored') {
-      const delay = room.versusBots ? 3200 : 5000;
-      if (!room.versusBots) room.playDeadline = now() + delay;
-      room.timer = setTimeout(() => {
-        if (this.rooms.get(room.code)?.match?.status === 'finished') {
-          this.finishRoom(room);
-          return;
-        }
-        this.advance(room);
-      }, delay);
+      // Wait for the human players to ask for the next board. A finished
+      // match goes straight to its summary instead of dealing another board.
+      if (room.match.status === 'finished') this.finishRoom(room);
       return;
     }
 

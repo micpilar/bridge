@@ -154,6 +154,8 @@ export interface RoomView {
   selfKey: string;
   auctionDeadline: number | null;
   playDeadline: number | null;
+  /** Players who have asked to continue to the next board. */
+  readySeats: Seat[];
   createdAt: number;
 }
 

@@ -95,7 +95,7 @@ interface AppStore {
 }
 
 function guestKey(): string {
-  const stored = localStorage.getItem('bridge.guestKey') ?? localStorage.getItem('aurora.guestKey');
+  const stored = localStorage.getItem('bridge.guestKey');
   if (stored && /^[A-Za-z0-9_-]{8,64}$/.test(stored)) {
     localStorage.setItem('bridge.guestKey', stored);
     return stored;
@@ -106,7 +106,7 @@ function guestKey(): string {
 }
 
 function guestName(): string {
-  const stored = localStorage.getItem('bridge.name') ?? localStorage.getItem('aurora.name');
+  const stored = localStorage.getItem('bridge.name');
   if (stored) {
     localStorage.setItem('bridge.name', stored);
     return stored;

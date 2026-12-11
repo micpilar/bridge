@@ -344,7 +344,6 @@ export function GameTable({ room }: { room: RoomView }) {
   const defenceTarget = play ? 14 - target : 0;
   const remaining = play ? Math.max(0, 13 - play.tricks.length) : 0;
   const declarerNeeds = play ? Math.max(0, target - declarerTricks) : 0;
-  const defenceNeeds = play ? Math.max(0, defenceTarget - defenderTricks) : 0;
   const contractMade = Boolean(play && declarerTricks >= target);
   const contractDown = Boolean(
     play && !contractMade && (defenderTricks >= defenceTarget || declarerTricks + remaining < target)
@@ -379,6 +378,12 @@ export function GameTable({ room }: { room: RoomView }) {
   const wjWasFallback = hint?.suggestions.some((suggestion) => suggestion.rule === 'natural-fallback');
 
   const onlinePlayers = storePlayers.filter((player) => player.online && player.id !== profile?.id && player.inRoom !== room.code);
+  const readySeats = new Set(room.readySeats ?? []);
+  const humanSeats = SEATS.filter((seat) => room.seats[seat].kind === 'human');
+  const readyRequiredSeats = humanSeats.filter((seat) => room.seats[seat].connected !== false);
+  const selfSeat = room.yourSeat && room.yourSeat !== 'spectator' ? room.yourSeat : null;
+  const selfReady = Boolean(selfSeat && readySeats.has(selfSeat));
+  const readyCount = readyRequiredSeats.filter((seat) => readySeats.has(seat)).length;
 
   useEffect(() => {
     setSelectedCall(null);
@@ -433,16 +438,21 @@ export function GameTable({ room }: { room: RoomView }) {
     setTrickReveal(null);
   }, [play?.currentTrick.length, play?.tricks.length, trickReveal]);
 
-  // Start each deal looking at the top of the table, where dummy is shown.
-  // The auction usually leaves the page scrolled down to the bidding box.
+  // On a short phone the table is taller than the free viewport, and the
+  // player's hand now lives at the bottom of it. Bring the table into view at
+  // the start of the auction and of play so the cards are never below the fold.
   const playStarted = useRef<string | null>(null);
   useEffect(() => {
-    if (!board || board.status !== 'play' || !game) return;
+    if (!board || (board.status !== 'auction' && board.status !== 'play') || !game) return;
     const key = `${board.boardNumber}:start`;
     if (playStarted.current === key) return;
     playStarted.current = key;
     const timer = window.setTimeout(() => {
-      document.querySelector('.table-shell')?.scrollIntoView({
+      const table = document.querySelector('.table-shell');
+      if (!table) return;
+      const rect = table.getBoundingClientRect();
+      if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+      table.scrollIntoView({
         block: 'start',
         behavior: 'instant' as ScrollBehavior
       });
@@ -459,11 +469,21 @@ export function GameTable({ room }: { room: RoomView }) {
     if (playScrolled.current === key) return;
     playScrolled.current = key;
     const timer = window.setTimeout(() => {
+      // Both the dummy and the player's hand now live on the felt. Bring the
+      // acting hand into view only when it is actually clipped, and never
+      // scroll past the top of the table: on phones the whole table is the
+      // playing surface, so centring one hand can push the other off-screen.
       const dummyTurn = play.currentPlayer === play.dummy;
-      document.querySelector(dummyTurn ? '.table-dummy' : '.hand-bar')?.scrollIntoView({
-        block: dummyTurn ? 'center' : 'end',
-        behavior: 'instant' as ScrollBehavior
-      });
+      const hand = document.querySelector(dummyTurn ? '.table-dummy' : '.table-hand-slot');
+      if (!hand) return;
+      const rect = hand.getBoundingClientRect();
+      const visible = rect.top >= 0 && rect.bottom <= window.innerHeight;
+      if (!visible) {
+        document.querySelector('.table-shell')?.scrollIntoView({
+          block: 'start',
+          behavior: 'instant' as ScrollBehavior
+        });
+      }
     }, 100);
     return () => window.clearTimeout(timer);
   }, [board?.boardNumber, board?.status, play?.currentPlayer, play?.tricks.length, playTurn]);
@@ -494,37 +514,17 @@ export function GameTable({ room }: { room: RoomView }) {
   const mainHandSeat: Seat = playingDeclarerHand && play ? play.declarer : viewerSeat;
   const mainHandActive = Boolean(play && playTurn && play.currentPlayer === mainHandSeat);
   const handIsActive = mainHandActive;
-  const viewerConfig = room.seats[viewerSeat];
   const mainHandConfig = room.seats[mainHandSeat];
-  const myRole = spectator ? t('Spectator', 'Widz') : undefined;
+  const handOwnerLabel = spectator
+    ? t('Spectator', 'Widz')
+    : playingDeclarerHand
+      ? t('Partner’s hand (you play it)', 'Ręka partnera (grasz nią)')
+      : viewerIsDummy
+        ? t('Dummy — partner plays it', 'Dziadek — gra partner')
+        : t('Your hand', 'Twoja ręka');
+  const handTurn = board.status === 'auction' ? auctionTurn : handIsActive;
   const winningSeat = showLastTrick ? activeReveal?.winner ?? null : null;
   const winnerPosition = winningSeat && play ? trickDirection(tableAnchor, winningSeat, play.dummy) : null;
-  const contractShort = play ? contractLabel(play.contract, lang, false) : '';
-  const trickGoalText = (() => {
-    if (!play) return '';
-    if (spectator) {
-      if (contractMade) return t('Contract made.', 'Kontrakt wygrany.');
-      if (contractDown) return t('Contract down.', 'Kontrakt obłożony.');
-      return t(
-        `Declarer needs ${declarerNeeds} more; defence needs ${defenceNeeds} to set.`,
-        `Rozgrywający potrzebuje ${declarerNeeds}, obrona ${defenceNeeds} do obłożenia.`
-      );
-    }
-    if (viewerIsDeclarer) {
-      if (contractMade) return t('Contract made — play for overtricks.', 'Kontrakt wygrany — graj o nadróbki.');
-      if (contractDown) return t('Contract down.', 'Kontrakt obłożony.');
-      return t(
-        `You need ${declarerNeeds} more tricks to make ${contractShort}.`,
-        `Potrzebujesz ${declarerNeeds} lew, aby wygrać ${contractShort}.`
-      );
-    }
-    if (contractDown) return t('Contract down — take every trick.', 'Kontrakt obłożony — bierz każdą lewę.');
-    if (contractMade) return t('Contract made.', 'Kontrakt wygrany.');
-    return t(
-      `You need ${defenceNeeds} more tricks to set ${contractShort}.`,
-      `Potrzebujesz ${defenceNeeds} lew, aby obłożyć ${contractShort}.`
-    );
-  })();
 
   const roleFor = (seat: Seat): string | undefined => {
     if (play) {
@@ -868,18 +868,84 @@ export function GameTable({ room }: { room: RoomView }) {
             </div>
           </div>
 
-          <div className="table-bottom-seat">
-            <SeatPod
-              seat={viewerSeat}
-              config={room.seats[viewerSeat]}
-              active={!spectator && activeSeat === viewerSeat}
-              role={roleFor(viewerSeat)}
-              handCount={play?.handCounts[viewerSeat] ?? 13}
-              dealer={board.dealer === viewerSeat}
-              vulnerable={isVulnerableFor(board.vulnerability, viewerSeat)}
-              align="center"
-              lastCall={lastCallForSeat[viewerSeat]}
-            />
+          <div className="table-hand-slot">
+            <div className="table-hand-head">
+              <div className="table-hand-owner">
+                {!spectator && (
+                  <Avatar
+                    name={mainHandConfig.name || mainHandSeat}
+                    seed={mainHandSeat}
+                    size="sm"
+                    bot={mainHandConfig.kind === 'bot'}
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="table-hand-title">
+                    <span className="truncate">{handOwnerLabel}</span>
+                    {!spectator && board.status !== 'scored' && (
+                      <span className="table-hand-count">
+                        {mainHand.length} {t('cards', 'kart')}
+                        {board.status === 'auction' ? ` · ${hcp(mainHand)} ${t('HCP', 'PC')}` : ''}
+                      </span>
+                    )}
+                  </p>
+                  <p className="table-hand-meta">
+                    {!spectator && <span className="font-black text-[var(--accent)]">{mainHandSeat}</span>}
+                    {!spectator && roleFor(mainHandSeat) && <span> · {roleFor(mainHandSeat)}</span>}
+                    {!spectator && lastCallForSeat[mainHandSeat] && (
+                      <span className="table-hand-call">{callLabel(lastCallForSeat[mainHandSeat]!, lang)}</span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="table-hand-status">
+                {spectator ? (
+                  <span className="table-hand-note-inline">{t('Watching', 'Widz')}</span>
+                ) : handTurn ? (
+                  <span className="turn-indicator !py-1">
+                    <span className="badge-dot online" />
+                    {board.status === 'auction' ? t('Your turn to bid', 'Twoja kolej licytacji') : t('Your turn', 'Twoja kolej')}
+                  </span>
+                ) : board.status === 'play' && play?.status === 'playing' ? (
+                  <span className="table-hand-note-inline">
+                    {room.seats[play.currentPlayer].name ?? play.currentPlayer} {t('to play', 'zagrywa')}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {board.status === 'scored' ? (
+              <p className="table-hand-message">{t('Board complete.', 'Rozdanie rozliczone.')}</p>
+            ) : spectator ? (
+              <p className="table-hand-message">
+                {t('Spectators cannot see the concealed hands.', 'Widzowie nie widzą ukrytych rąk.')}
+              </p>
+            ) : viewerIsDummy && !playingDeclarerHand ? (
+              <p className="table-hand-message">
+                {t('Your cards are face up on the table. Your partner plays them.', 'Twoje karty są odkryte na stole. Gra nimi partner.')}
+              </p>
+            ) : (
+              <div className="hand fan table-hand-fan">
+                {mainHand.map((card, index) => {
+                  const isLegal = Boolean(
+                    play?.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank)
+                  );
+                  const interactive = board.status === 'play';
+                  return (
+                    <PlayingCard
+                      key={cardKey(card)}
+                      card={card}
+                      index={index}
+                      playable={interactive && isLegal && mainHandActive}
+                      dimmed={interactive && mainHandActive && !isLegal}
+                      inactive={interactive && !mainHandActive}
+                      hinted={hintKeys.has(cardKey(card))}
+                      onClick={interactive ? () => void attemptPlay(card, false) : undefined}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-[rgba(244,255,249,0.1)] pt-2 text-[0.6rem] font-bold text-[rgba(243,251,246,0.62)]">
@@ -895,6 +961,106 @@ export function GameTable({ room }: { room: RoomView }) {
           </div>
         </div>
       </section>
+
+      {board.status === 'scored' && (
+        <div className="scored-bar">
+          <div className="scored-bar-row">
+            <div className="scored-chips">
+              {humanSeats.map((seat) => {
+                const connected = room.seats[seat].connected !== false;
+                const ready = readySeats.has(seat);
+                return (
+                  <span
+                    key={seat}
+                    className={cn('chip !py-1 !text-[0.62rem]', ready && 'accent', !connected && 'opacity-55')}
+                    title={connected ? undefined : t('Away from the table', 'Nieobecny przy stole')}
+                  >
+                    <span className="font-black">{seat}</span>
+                    <span className="max-w-[6.5rem] truncate">{room.seats[seat].name ?? seat}</span>
+                    {ready ? <Check size={11} /> : <span className={cn('badge-dot', connected && 'online')} />}
+                  </span>
+                );
+              })}
+            </div>
+            {game.status !== 'finished' && selfSeat && readyRequiredSeats.includes(selfSeat) ? (
+              <button
+                type="button"
+                className={cn('btn btn-sm', selfReady ? 'btn-secondary' : 'btn-primary')}
+                onClick={nextBoard}
+                disabled={selfReady}
+              >
+                {selfReady ? <Check size={14} /> : <ChevronRight size={14} />}
+                {selfReady
+                  ? t('Ready', 'Gotowy')
+                  : readyRequiredSeats.length <= 1
+                    ? t('Next board', 'Następne rozdanie')
+                    : t('Ready for next board', 'Gotowy do kolejnego rozdania')}
+              </button>
+            ) : game.status !== 'finished' ? (
+              <span className="chip gold"><Loader2 size={12} className="animate-spin" /> {t('Waiting for players', 'Czekamy na graczy')}</span>
+            ) : null}
+          </div>
+          <p className="scored-copy">
+            {game.status === 'finished'
+              ? t('The match is complete.', 'Mecz jest zakończony.')
+              : readyRequiredSeats.length <= 1
+                ? t('The next board waits for you.', 'Kolejne rozdanie czeka na Ciebie.')
+                : t(
+                    `${readyCount} of ${readyRequiredSeats.length} ready. The next board starts when everyone is ready.`,
+                    `${readyCount} z ${readyRequiredSeats.length} gotowych. Kolejne rozdanie rozpocznie się, gdy wszyscy będą gotowi.`
+                  )}
+          </p>
+        </div>
+      )}
+
+      {board.status !== 'auction' && (
+        <div className="table-actions action-bar">
+          {board.status === 'play' && play && !spectator && play.status === 'playing' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleUndo()}
+              disabled={!play.canUndo || undoBusy}
+              aria-label={t('Undo', 'Cofnij')}
+              title={t('Take back your last card', 'Cofnij swoją ostatnią kartę')}
+            >
+              {undoBusy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
+              <span className="action-label">{t('Undo', 'Cofnij')}</span>
+            </button>
+          )}
+          {board.status === 'play' && play && !spectator && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void requestHint()}
+              disabled={!canAct || hintLoading}
+              aria-label={t('Hint', 'Podpowiedź')}
+              title={t('Hint', 'Podpowiedź')}
+            >
+              {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
+              <span className="action-label">{t('Hint', 'Podpowiedź')}</span>
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChatOpen(true)} aria-label={t('Chat', 'Czat')} title={t('Chat', 'Czat')}>
+            <MessageCircle size={13} /> <span className="action-label">{t('Chat', 'Czat')}</span>
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScoreOpen(true)} aria-label={t('Scores', 'Wyniki')} title={t('Scores', 'Wyniki')}>
+            <Trophy size={13} /> <span className="action-label">{t('Scores', 'Wyniki')}</span>
+          </button>
+          {board.status === 'play' && play && !spectator && play.status === 'playing' && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setClaimOpen(true)}
+              disabled={!playTurn}
+              aria-label={t('Claim', 'Roszczenie')}
+              title={t('Claim', 'Roszczenie')}
+            >
+              <Hand size={13} /> <span className="action-label">{t('Claim', 'Roszczenie')}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {(board.status === 'play' || board.status === 'scored') && (
         <section className="panel mt-3 p-3 md:p-4">
@@ -940,18 +1106,6 @@ export function GameTable({ room }: { room: RoomView }) {
                 {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
                 {t('Hint', 'Podpowiedź')}
               </button>
-            </div>
-          </div>
-
-          <div className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-2">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-[0.66rem] font-extrabold">{t('Your hand', 'Twoja ręka')}</span>
-              <span className="text-[0.6rem] faint">{myHand.length} {t('cards', 'kart')} · {hcp(myHand)} {t('HCP', 'PC')}</span>
-            </div>
-            <div className="hand fan auction-hand">
-              {myHand.map((card, index) => (
-                <PlayingCard key={cardKey(card)} card={card} index={index} />
-              ))}
             </div>
           </div>
 
@@ -1039,111 +1193,6 @@ export function GameTable({ room }: { room: RoomView }) {
 
       {board.status === 'play' && play && (
         <>
-          <section className="hand-bar mt-3">
-            <div className="hand-bar-top">
-              <div className="hand-owner">
-                <Avatar
-                  name={mainHandConfig.name || mainHandSeat}
-                  seed={mainHandSeat}
-                  size="sm"
-                  bot={mainHandConfig.kind === 'bot'}
-                />
-                <span>
-                  {spectator
-                    ? t('Spectator', 'Widz')
-                    : playingDeclarerHand
-                      ? t('Partner’s hand (you play it)', 'Ręka partnera (grasz nią)')
-                      : viewerIsDummy
-                        ? t('Dummy — partner plays it', 'Dziadek — gra partner')
-                        : t('Your hand', 'Twoja ręka')}
-                  {' · '}{mainHand.length} {t('cards', 'kart')}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {handIsActive ? (
-                  <span className="turn-indicator"><span className="badge-dot online" /> {t('Your turn', 'Twoja kolej')}</span>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="trick-meter" aria-live="polite">
-              <div className="trick-meter-copy">
-                <span>{trickGoalText}</span>
-                <span className="trick-meter-remaining">{remaining} {t('left', 'poz.')}</span>
-              </div>
-              <div className="trick-meter-sides">
-                <div className={cn('trick-meter-side', viewerIsDeclarer && 'mine')}>
-                  <span>{t('Declarer', 'Rozgrywający')}</span>
-                  <b>{declarerTricks}<span>/{target}</span></b>
-                </div>
-                <div className={cn('trick-meter-side', viewerSide && !viewerIsDeclarer && 'mine')}>
-                  <span>{t('Defence', 'Obrona')}</span>
-                  <b>{defenderTricks}<span>/{defenceTarget}</span></b>
-                </div>
-              </div>
-            </div>
-
-            {spectator ? (
-              <p className="px-2 py-4 text-center text-[0.75rem] faint">
-                {t('You are watching this deal. Dummy’s hand is visible above; all hands are revealed when it is scored.', 'Oglądasz to rozdanie. Ręka dziadka jest widoczna powyżej; wszystkie ręce odkrywane są po rozliczeniu.')}
-              </p>
-            ) : viewerIsDummy && !playingDeclarerHand ? (
-              <p className="px-2 py-4 text-center text-[0.75rem] faint">
-                {t('You are dummy. Your cards are face up above and your partner plays them.', 'Jesteś dziadkiem. Twoje karty są odkryte powyżej, a gra nimi partner.')}
-              </p>
-            ) : (
-              <div className="hand fan">
-                {mainHand.map((card, index) => {
-                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
-                  return (
-                    <PlayingCard
-                      key={cardKey(card)}
-                      card={card}
-                      index={index}
-                      playable={isLegal && mainHandActive}
-                      dimmed={mainHandActive && !isLegal}
-                      inactive={!mainHandActive}
-                      hinted={hintKeys.has(cardKey(card))}
-                      onClick={() => void attemptPlay(card, false)}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="action-bar">
-              {!spectator && play.status === 'playing' && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => void handleUndo()}
-                  disabled={!play.canUndo || undoBusy}
-                  title={t('Take back your last card', 'Cofnij swoją ostatnią kartę')}
-                >
-                  {undoBusy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
-                  {t('Undo', 'Cofnij')}
-                </button>
-              )}
-              {!spectator && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void requestHint()} disabled={!canAct || hintLoading}>
-                  {hintLoading ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
-                  {t('Hint', 'Podpowiedź')}
-                </button>
-              )}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChatOpen(true)}>
-                <MessageCircle size={13} /> {t('Chat', 'Czat')}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScoreOpen(true)}>
-                <Trophy size={13} /> {t('Scores', 'Wyniki')}
-              </button>
-              {!spectator && play.status === 'playing' && (
-                <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => setClaimOpen(true)} disabled={!playTurn}>
-                  <Hand size={13} /> {t('Claim', 'Roszczenie')}
-                </button>
-              )}
-            </div>
-          </section>
-
           {hint && hint.cards && hint.cards.length > 0 && (
             <section className="panel mt-2 p-3">
               <div className="mb-2 flex items-center justify-between">
@@ -1228,14 +1277,6 @@ export function GameTable({ room }: { room: RoomView }) {
               </div>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[0.67rem] faint">
-              {game.status === 'finished'
-                ? t('The match is complete.', 'Mecz jest zakończony.')
-                : t('The next board deals automatically. You can also move on now.', 'Kolejne rozdanie zostanie rozdane automatycznie. Możesz też przejść dalej od razu.')}
-            </p>
-            {game.status !== 'finished' && <button type="button" className="btn btn-primary btn-sm" onClick={nextBoard}>{t('Next board', 'Następne rozdanie')} <ChevronRight size={14} /></button>}
-          </div>
         </section>
       )}
 

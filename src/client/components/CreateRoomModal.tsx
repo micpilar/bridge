@@ -22,11 +22,10 @@ const defaultSeats: Record<Seat, SeatChoice> = {
 };
 
 const DEFAULTS_KEY = 'bridge.defaults';
-const LEGACY_DEFAULTS_KEY = 'aurora.defaults';
 
 function loadDefaults(): { scoring: ScoringMode; botLevel: BotLevel } {
   try {
-    const parsed = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? localStorage.getItem(LEGACY_DEFAULTS_KEY) ?? '{}') as { scoring?: ScoringMode; botLevel?: BotLevel };
+    const parsed = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? '{}') as { scoring?: ScoringMode; botLevel?: BotLevel };
     return {
       scoring: parsed.scoring === 'rubber' || parsed.scoring === 'single' ? parsed.scoring : 'chicago',
       botLevel: parsed.botLevel === 'friendly' || parsed.botLevel === 'expert' ? parsed.botLevel : 'club'
