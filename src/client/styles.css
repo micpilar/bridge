@@ -789,18 +789,20 @@ a {
   --card-w: clamp(2.15rem, 6.4vw, 3rem);
 }
 
-@media (min-width: 768px) {
-  .dummy-hand .playing-card {
-    --card-w: 3.6rem;
-  }
+/* The dummy strip keeps the same footprint before and after the opening
+   lead, and whether the dummy is at the top or beside the table. */
+.table-dummy-slot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 4.35rem;
 }
 
-/* Dummy is always shown face up at the top of the felt. */
 .table-dummy {
   position: relative;
   z-index: 2;
-  margin: 0.4rem auto 0;
-  max-width: 100%;
+  width: 100%;
+  margin: 0.25rem auto 0;
   border-radius: 0.9rem;
   border: 1px solid rgba(240, 255, 247, 0.14);
   background: rgba(3, 25, 20, 0.34);
@@ -820,8 +822,9 @@ a {
 }
 
 .table-dummy .hand {
-  gap: 0.2rem;
-  padding: 0;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 0.12rem 0 0;
 }
 
 .table-dummy .dummy-hand {
@@ -829,13 +832,81 @@ a {
 }
 
 .table-dummy .playing-card {
-  --card-w: clamp(2rem, 5.9vw, 2.8rem);
+  --card-w: clamp(1.8rem, 6.4vw, 2.9rem);
 }
 
-@media (min-width: 768px) {
-  .table-dummy .playing-card {
-    --card-w: 2.9rem;
-  }
+.table-dummy .playing-card + .playing-card {
+  margin-left: -0.6rem;
+}
+
+.table-dummy .playing-card:hover {
+  z-index: 6;
+}
+
+.dummy-concealed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.15rem;
+  padding: 0.3rem 0 0.2rem;
+}
+
+/* A dummy held by an opponent sits in that player's side column. */
+.side-dummy-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18rem;
+  width: 100%;
+  min-height: 11rem;
+  padding-top: 0.1rem;
+}
+
+.side-dummy-slot.right {
+  align-items: flex-end;
+}
+
+.side-dummy-label {
+  font-size: 0.5rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(243, 251, 246, 0.55);
+}
+
+.side-dummy-slot .mini-cards {
+  margin-top: 0.15rem;
+}
+
+.side-dummy-slot .mini-cards .playing-card {
+  --card-w: 1.35rem;
+}
+
+.dummy-hand.dummy-hand-side {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.18rem;
+  padding: 0;
+}
+
+.side-seat.right .dummy-hand-side {
+  justify-content: flex-end;
+}
+
+.dummy-hand-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dummy-hand-side .playing-card {
+  --card-w: clamp(1.25rem, 6.8vw, 1.7rem);
+}
+
+.dummy-hand-side .playing-card + .playing-card {
+  margin-top: -0.5rem;
 }
 
 /* Cards travel from the player who played them, then the whole trick
@@ -956,6 +1027,7 @@ a {
 
 .table-inner {
   position: relative;
+  min-height: 36rem;
   padding: 0.7rem 0.6rem;
 }
 
@@ -966,6 +1038,7 @@ a {
 }
 
 .seat-pod {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -975,6 +1048,30 @@ a {
   border: 1px solid rgba(240, 255, 247, 0.13);
   color: var(--felt-ink);
   min-width: 0;
+}
+
+.seat-last-call {
+  position: absolute;
+  top: -0.38rem;
+  right: -0.16rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: #f3e4b5;
+  color: #173c31;
+  padding: 0.04rem 0.3rem;
+  font-size: 0.54rem;
+  font-weight: 900;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.seat-last-call.pass {
+  background: rgba(243, 251, 246, 0.16);
+  border-color: rgba(243, 251, 246, 0.18);
+  color: rgba(243, 251, 246, 0.72);
+  box-shadow: none;
 }
 
 .seat-pod.turn {
@@ -1027,6 +1124,7 @@ a {
   gap: 0.25rem;
   align-items: center;
   margin: 0.35rem 0;
+  min-height: 16rem;
 }
 
 @media (min-width: 768px) {
@@ -1034,6 +1132,12 @@ a {
     gap: 0.8rem;
     margin: 0.5rem 0;
   }
+}
+
+.table-bottom-seat {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.25rem;
 }
 
 .side-seat {
@@ -1050,7 +1154,7 @@ a {
 
 @media (max-width: 640px) {
   .table-mid {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 2.3fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.7fr) minmax(0, 1.15fr);
     gap: 0.2rem;
   }
 
@@ -1451,6 +1555,19 @@ a {
 @media (min-width: 768px) {
   .hand-bar {
     padding: 0.45rem 0.7rem 0.6rem;
+  }
+}
+
+/* Keep the play panel steady while cards leave the hand. */
+@media (max-width: 640px) {
+  .hand-bar .hand.fan {
+    min-height: 7.4rem;
+  }
+}
+
+@media (max-width: 325px) {
+  .hand-bar .hand.fan {
+    min-height: 10.6rem;
   }
 }
 

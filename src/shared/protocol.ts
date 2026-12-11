@@ -99,6 +99,16 @@ export interface BoardView {
   allHands?: Record<Seat, Card[]>;
 }
 
+export interface BoardPlaySummary {
+  declarer: Seat;
+  dummy: Seat;
+  openingLeader: Seat;
+  tricks: Trick[];
+  tricksWon: Record<Side, number>;
+  status: PlayState['status'];
+  claim?: PlayState['claim'];
+}
+
 export interface BoardSummary {
   index: number;
   boardNumber: number;
@@ -107,7 +117,9 @@ export interface BoardSummary {
   status: MatchState['boards'][number]['status'];
   auction: AuctionCall[];
   contract: Contract | null;
+  play?: BoardPlaySummary | null;
   result: BoardResult | null;
+  allHands?: Record<Seat, Card[]>;
 }
 
 export interface GameView {

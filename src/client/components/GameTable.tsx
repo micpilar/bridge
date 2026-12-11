@@ -64,7 +64,8 @@ function SeatPod({
   vulnerable,
   align = 'left',
   spectator,
-  won
+  won,
+  lastCall
 }: {
   seat: Seat;
   config: SeatConfig;
@@ -76,6 +77,7 @@ function SeatPod({
   align?: 'left' | 'center' | 'right';
   spectator?: boolean;
   won?: boolean;
+  lastCall?: Call | null;
 }) {
   const { t, lang } = useLang();
   const bot = config.kind === 'bot';
@@ -95,6 +97,14 @@ function SeatPod({
           </div>
         </div>
         <RoleChip role={role} />
+        {lastCall && (
+          <span
+            className={cn('seat-last-call', lastCall.type === 'pass' && 'pass')}
+            aria-label={t(`Last call: ${callLabel(lastCall, 'en')}`, `Ostatnia odzywka: ${callLabel(lastCall, 'pl')}`)}
+          >
+            {callLabel(lastCall, lang)}
+          </span>
+        )}
       </div>
       <div className={cn('flex items-center gap-1', align === 'right' && 'justify-end')}>
         <CardBacks count={handCount} max={4} small />
@@ -103,6 +113,61 @@ function SeatPod({
       </div>
     </div>
   );
+}
+
+function splitColumns<T>(items: T[], count: number): T[][] {
+  const columns = Array.from({ length: count }, () => [] as T[]);
+  items.forEach((item, index) => {
+    columns[index % count]!.push(item);
+  });
+  return columns.filter((column) => column.length > 0);
+}
+
+function DummyHandCards({
+  cards,
+  legal,
+  active,
+  spectator,
+  hintKeys,
+  onPlay,
+  layout = 'row'
+}: {
+  cards: Card[];
+  legal: Card[];
+  active: boolean;
+  spectator: boolean;
+  hintKeys: Set<string>;
+  onPlay: (card: Card) => void;
+  layout?: 'row' | 'side';
+}) {
+  const renderCard = (card: Card, index: number) => {
+    const isLegal = legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
+    return (
+      <PlayingCard
+        key={cardKey(card)}
+        card={card}
+        index={index}
+        playable={isLegal && active && !spectator}
+        dimmed={active && !isLegal}
+        inactive={!active}
+        hinted={hintKeys.has(cardKey(card))}
+        onClick={() => onPlay(card)}
+      />
+    );
+  };
+
+  if (layout === 'side') {
+    return (
+      <div className="hand dummy-hand dummy-hand-side">
+        {splitColumns(cards, 3).map((column, columnIndex) => (
+          <div className="dummy-hand-col" key={columnIndex}>
+            {column.map((card, index) => renderCard(card, index))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return <div className="hand dummy-hand">{cards.map((card, index) => renderCard(card, index))}</div>;
 }
 
 function AuctionHistory({
@@ -291,6 +356,11 @@ export function GameTable({ room }: { room: RoomView }) {
   // seat is the anchor.
   const tableAnchor: Seat = play?.playingDeclarerHand ? play.declarer : viewerSeat;
   const currentCalls = board?.auction ?? [];
+  const lastCallForSeat = useMemo(() => {
+    const result = { N: null, E: null, S: null, W: null } as Record<Seat, Call | null>;
+    for (const entry of currentCalls) result[entry.seat] = entry.call;
+    return result;
+  }, [currentCalls]);
   const topSeat = nextSeatBy(tableAnchor, 2);
   const leftSeat = nextSeatBy(tableAnchor, 1);
   const rightSeat = nextSeatBy(tableAnchor, 3);
@@ -353,6 +423,16 @@ export function GameTable({ room }: { room: RoomView }) {
     }
   }, [play?.tricks.length, board?.status]);
 
+  // Fast bot play can start the next trick before the collect animation has
+  // finished. Once the new lead lands, show the live trick right away so the
+  // next player never has to act on a hidden card.
+  useEffect(() => {
+    if (!play || !trickReveal) return;
+    if (play.tricks.length !== trickReveal.count) return;
+    if (play.currentTrick.length === 0) return;
+    setTrickReveal(null);
+  }, [play?.currentTrick.length, play?.tricks.length, trickReveal]);
+
   // Start each deal looking at the top of the table, where dummy is shown.
   // The auction usually leaves the page scrolled down to the bidding box.
   const playStarted = useRef<string | null>(null);
@@ -402,6 +482,12 @@ export function GameTable({ room }: { room: RoomView }) {
   const dummyIsActive = Boolean(play && play.currentPlayer === play.dummy && playTurn);
   const myHand = sortCards(play?.myHand ?? board.myHand ?? []);
   const dummyHand = sortCards(play?.dummyHand ?? []);
+  const dummySeat = play?.dummy ?? null;
+  const dummyPosition = play ? seatPosition(tableAnchor, play.dummy) : null;
+  // In live bridge dummy only comes down after the opening lead. Before that
+  // the seat keeps its footprint, but the cards stay face down.
+  const dummyRevealed = Boolean(play && (play.tricks.length > 0 || play.currentTrick.length > 0));
+  const dummyIsSide = dummyPosition === 'left' || dummyPosition === 'right';
   const playingDeclarerHand = Boolean(play?.playingDeclarerHand);
   const viewerIsDummy = Boolean(play && play.dummy === viewerSeat);
   const mainHand = sortCards(playingDeclarerHand ? play?.declarerHand ?? [] : myHand);
@@ -588,49 +674,51 @@ export function GameTable({ room }: { room: RoomView }) {
               vulnerable={isVulnerableFor(board.vulnerability, topSeat)}
               align="center"
               won={winningSeat === topSeat}
+              lastCall={lastCallForSeat[topSeat]}
             />
           </div>
 
-          {play && dummyHand.length > 0 && (
-            <div className="table-dummy">
-              <div className="table-dummy-head">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <Eye size={12} />
-                  <span className="font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
-                  <span className="truncate opacity-65">{room.seats[play.dummy].name}</span>
-                  {play.dummy === viewerSeat && (
-                    <span className="rounded bg-[rgba(255,255,255,0.12)] px-1 py-0.5 text-[0.5rem] font-black uppercase tracking-wider">
-                      {t('Your hand', 'Twoja ręka')}
-                    </span>
-                  )}
+          <div className="table-dummy-slot">
+            {play && !dummyIsSide && (
+              <div className="table-dummy">
+                <div className="table-dummy-head">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <Eye size={12} />
+                    <span className="font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
+                    <span className="truncate opacity-65">{room.seats[play.dummy].name}</span>
+                    {play.dummy === viewerSeat && (
+                      <span className="rounded bg-[rgba(255,255,255,0.12)] px-1 py-0.5 text-[0.5rem] font-black uppercase tracking-wider">
+                        {t('Your hand', 'Twoja ręka')}
+                      </span>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-[0.56rem] font-bold opacity-65">
+                    {!dummyRevealed
+                      ? t('Face down until the opening lead', 'Zakryta do pierwszego wyjścia')
+                      : play.currentPlayer === play.dummy
+                        ? play.controllable
+                          ? t('Your turn', 'Twoja kolej')
+                          : t('Dummy’s turn', 'Kolej dziadka')
+                        : t('Face up', 'Odkryta')}
+                  </span>
                 </div>
-                <span className="shrink-0 text-[0.56rem] font-bold opacity-65">
-                  {play.currentPlayer === play.dummy
-                    ? play.controllable
-                      ? t('Your turn', 'Twoja kolej')
-                      : t('Dummy’s turn', 'Kolej dziadka')
-                    : t('Face up', 'Odkryta')}
-                </span>
+                {dummyRevealed ? (
+                  <DummyHandCards
+                    cards={dummyHand}
+                    legal={play.legal}
+                    active={dummyIsActive}
+                    spectator={spectator}
+                    hintKeys={hintKeys}
+                    onPlay={(card) => void attemptPlay(card, true)}
+                  />
+                ) : (
+                  <div className="dummy-concealed">
+                    <CardBacks count={dummyHand.length} max={13} small />
+                  </div>
+                )}
               </div>
-              <div className="hand dummy-hand">
-                {dummyHand.map((card, index) => {
-                  const isLegal = play.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
-                  return (
-                    <PlayingCard
-                      key={cardKey(card)}
-                      card={card}
-                      index={index}
-                      playable={isLegal && dummyIsActive && !spectator}
-                      dimmed={dummyIsActive && !isLegal}
-                      inactive={!dummyIsActive}
-                      hinted={hintKeys.has(cardKey(card))}
-                      onClick={() => void attemptPlay(card, true)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="table-mid">
             <div className="side-seat">
@@ -643,7 +731,26 @@ export function GameTable({ room }: { room: RoomView }) {
                 dealer={board.dealer === leftSeat}
                 vulnerable={isVulnerableFor(board.vulnerability, leftSeat)}
                 won={winningSeat === leftSeat}
+                lastCall={lastCallForSeat[leftSeat]}
               />
+              {play && dummySeat === leftSeat && (
+                <div className="side-dummy-slot">
+                  <span className="side-dummy-label">{t('Dummy', 'Dziadek')}</span>
+                  {dummyRevealed ? (
+                    <DummyHandCards
+                      cards={dummyHand}
+                      legal={play.legal}
+                      active={dummyIsActive}
+                      spectator={spectator}
+                      hintKeys={hintKeys}
+                      onPlay={(card) => void attemptPlay(card, true)}
+                      layout="side"
+                    />
+                  ) : (
+                    <CardBacks count={dummyHand.length} max={3} small />
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="trick-area">
@@ -738,24 +845,42 @@ export function GameTable({ room }: { room: RoomView }) {
                 vulnerable={isVulnerableFor(board.vulnerability, rightSeat)}
                 align="right"
                 won={winningSeat === rightSeat}
+                lastCall={lastCallForSeat[rightSeat]}
               />
+              {play && dummySeat === rightSeat && (
+                <div className="side-dummy-slot right">
+                  <span className="side-dummy-label">{t('Dummy', 'Dziadek')}</span>
+                  {dummyRevealed ? (
+                    <DummyHandCards
+                      cards={dummyHand}
+                      legal={play.legal}
+                      active={dummyIsActive}
+                      spectator={spectator}
+                      hintKeys={hintKeys}
+                      onPlay={(card) => void attemptPlay(card, true)}
+                      layout="side"
+                    />
+                  ) : (
+                    <CardBacks count={dummyHand.length} max={3} small />
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
-          {(board.status === 'auction' || spectator) && (
-            <div className="flex justify-center pt-1">
-              <SeatPod
-                seat={viewerSeat}
-                config={room.seats[viewerSeat]}
-                active={!spectator && activeSeat === viewerSeat}
-                role={roleFor(viewerSeat)}
-                handCount={13}
-                dealer={board.dealer === viewerSeat}
-                vulnerable={isVulnerableFor(board.vulnerability, viewerSeat)}
-                align="center"
-              />
-            </div>
-          )}
+          <div className="table-bottom-seat">
+            <SeatPod
+              seat={viewerSeat}
+              config={room.seats[viewerSeat]}
+              active={!spectator && activeSeat === viewerSeat}
+              role={roleFor(viewerSeat)}
+              handCount={play?.handCounts[viewerSeat] ?? 13}
+              dealer={board.dealer === viewerSeat}
+              vulnerable={isVulnerableFor(board.vulnerability, viewerSeat)}
+              align="center"
+              lastCall={lastCallForSeat[viewerSeat]}
+            />
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-[rgba(244,255,249,0.1)] pt-2 text-[0.6rem] font-bold text-[rgba(243,251,246,0.62)]">
             {play ? (

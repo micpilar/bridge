@@ -15,6 +15,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Solo against three bots** — Friendly, Club, or Expert. The Expert bot uses Monte Carlo simulation for card play.
 - **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live public presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
+- **Post-match analysis** — a persistent card-by-card review compares every played card with the engine’s best line, then lists the mistakes and blunders that cost tricks for all players or for a selected seat.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
 - **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, a public player directory, and direct invitations. Guest play works without any keys.
 - **Polish / English** interface and warm parchment / midnight themes.
@@ -32,7 +33,7 @@ Elo is updated only when all four seats are signed-in humans and the match is Ch
 
 The auction starts with the dealer and each call must outrank the previous bid. Three passes end the auction (four if nobody bid). The first player on the declaring side to name the final strain becomes declarer; their partner's hand is dummy.
 
-During play, the table draws you at the bottom, partner at the top, and opponents on the left and right. Legal cards are highlighted, illegal cards are dimmed, and the trick winner is shown before the next lead. The Hint button ranks legal plays and explains the choice. Claim and Concede are in the table menu.
+During play, the table draws you at the bottom, partner at the top, and opponents on the left and right. Dummy stays face down until the opening lead; when an opponent is dummy, the revealed hand sits in that player’s side column instead of the middle of the felt. Every seat keeps its most recent call visible beside the player. Legal cards are highlighted, illegal cards are dimmed, and the trick winner is shown before the next lead. The Hint button ranks legal plays and explains the choice. Claim and Concede are in the table menu.
 
 ## WJ Mini credit
 

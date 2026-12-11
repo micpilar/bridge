@@ -353,7 +353,27 @@ export class RoomManager {
         status: board.status,
         auction: board.auction.calls,
         contract: board.play?.contract ?? null,
-        result: board.result
+        play: board.play
+          ? {
+              declarer: board.play.declarer,
+              dummy: board.play.dummy,
+              openingLeader: board.play.openingLeader,
+              tricks: board.play.tricks,
+              tricksWon: board.play.tricksWon,
+              status: board.play.status,
+              claim: board.play.claim
+            }
+          : null,
+        result: board.result,
+        allHands:
+          board.status === 'scored'
+            ? {
+                N: [...board.deal.hands.N],
+                E: [...board.deal.hands.E],
+                S: [...board.deal.hands.S],
+                W: [...board.deal.hands.W]
+              }
+            : undefined
       }))
     };
   }
@@ -1042,14 +1062,15 @@ export class RoomManager {
     if (!board) return;
 
     if (board.status === 'scored') {
-      if (!room.versusBots) room.playDeadline = now() + 5500;
+      const delay = room.versusBots ? 3200 : 5000;
+      if (!room.versusBots) room.playDeadline = now() + delay;
       room.timer = setTimeout(() => {
         if (this.rooms.get(room.code)?.match?.status === 'finished') {
           this.finishRoom(room);
           return;
         }
         this.advance(room);
-      }, 5500);
+      }, delay);
       return;
     }
 
@@ -1057,7 +1078,7 @@ export class RoomManager {
       const bidder = currentBidder(board.auction);
       const config = room.seats[bidder];
       if (config.kind === 'bot') {
-        room.timer = setTimeout(() => this.botBid(room, bidder), 800 + Math.random() * 900);
+        room.timer = setTimeout(() => this.botBid(room, bidder), 380 + Math.random() * 470);
         return;
       }
       // Games against bots have no turn clock: the human may think as long as
@@ -1078,7 +1099,7 @@ export class RoomManager {
       const controllerConfig = room.seats[controller];
       const botTurn = controllerConfig.kind === 'bot';
       if (botTurn) {
-        room.timer = setTimeout(() => this.botPlay(room), 700 + Math.random() * 700);
+        room.timer = setTimeout(() => this.botPlay(room), 300 + Math.random() * 360);
         return;
       }
       if (room.versusBots) return;

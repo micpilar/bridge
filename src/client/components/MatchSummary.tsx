@@ -1,11 +1,224 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Crown, Flag, ListOrdered, RotateCcw, Trophy } from 'lucide-react';
+import {
+  AlertTriangle,
+  BarChart3,
+  CheckCircle2,
+  ChevronDown,
+  Crown,
+  Flag,
+  ListOrdered,
+  RotateCcw,
+  Trophy
+} from 'lucide-react';
+import type { Card, Seat } from '../../engine/types';
+import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../../engine/types';
 import type { RoomView } from '../../shared/protocol';
+import { analyseMatch, type AnalysisSeatCounts, type PlayAnalysisItem } from '../../shared/analysis';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
 import { callLabel, contractLabel, cn, scoringLabel, sideLabel } from '../lib';
+
+function playedCardLabel(card: Card): string {
+  return `${RANK_NAMES[card.rank]}${SUIT_SYMBOLS[card.suit]}`;
+}
+
+function cardTone(card: Card): string {
+  return card.suit === 'H' || card.suit === 'D' ? 'text-[var(--card-red)]' : '';
+}
+
+function tricksWord(count: number, lang: 'en' | 'pl'): string {
+  if (lang === 'en') return count === 1 ? 'trick' : 'tricks';
+  if (count === 1) return 'lewa';
+  if (count >= 2 && count <= 4) return 'lewy';
+  return 'lew';
+}
+
+function AnalysisRow({
+  item,
+  room,
+  lang,
+  t
+}: {
+  item: PlayAnalysisItem;
+  room: RoomView;
+  lang: 'en' | 'pl';
+  t: (en: string, pl: string) => string;
+}) {
+  const name = room.seats[item.seat].name ?? item.seat;
+  const blunder = item.verdict === 'blunder';
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--line)] px-3 py-2 first:border-t-0 sm:px-4">
+      <span className="grid h-6 min-w-6 place-items-center rounded-md bg-[var(--surface-3)] px-1 text-[0.58rem] font-black text-[var(--faint)]">
+        {item.trick}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[0.72rem] font-extrabold">
+          <span className="text-[var(--accent)]">{item.seat}</span> · {name}
+        </p>
+        <p className="text-[0.62rem] faint">
+          {t('Played', 'Zagrano')}{' '}
+          <span className={cn('font-extrabold', cardTone(item.card))}>{playedCardLabel(item.card)}</span>
+          {' · '}
+          {t('Best', 'Najlepsza')}{' '}
+          <span className={cn('font-extrabold', cardTone(item.bestCard))}>{playedCardLabel(item.bestCard)}</span>
+        </p>
+      </div>
+      <span className={cn('chip !py-0.5 !text-[0.56rem]', blunder ? 'border-[color-mix(in_srgb,var(--danger)_45%,transparent)] bg-[var(--danger-soft)] text-[var(--danger)]' : 'border-[color-mix(in_srgb,var(--gold)_45%,transparent)] text-[var(--gold)]')}>
+        {blunder ? t('Blunder', 'Rażący błąd') : t('Mistake', 'Błąd')}
+      </span>
+      <span className="shrink-0 text-[0.6rem] font-extrabold text-[var(--danger)]">
+        −{item.tricksLost} {tricksWord(item.tricksLost, lang)}
+      </span>
+    </div>
+  );
+}
+
+function AnalysisStat({ label, value, danger = false }: { label: string; value: number; danger?: boolean }) {
+  return (
+    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-3)] px-3 py-2">
+      <p className={cn('font-display text-[1.35rem] font-semibold leading-none', danger && value > 0 && 'text-[var(--danger)]')}>{value}</p>
+      <p className="mt-1 text-[0.56rem] font-black uppercase tracking-wider faint">{label}</p>
+    </div>
+  );
+}
+
+function MatchAnalysisPanel({ room }: { room: RoomView }) {
+  const { t, lang } = useLang();
+  const [scope, setScope] = useState<Seat | 'all'>('all');
+  const boards = room.game?.boards ?? [];
+  // Room broadcasts rebuild the boards array even when the finished match has
+  // not changed. Keep the replay from running again for presence or chat
+  // updates by keying the memo on the board contents.
+  const boardsKey = useMemo(() => JSON.stringify(boards), [boards]);
+  const analysis = useMemo(() => analyseMatch(boards), [boardsKey]);
+  const counts: AnalysisSeatCounts = scope === 'all'
+    ? SEATS.reduce(
+        (total, seat) => {
+          const next = analysis.seats[seat];
+          return {
+            blunders: total.blunders + next.blunders,
+            mistakes: total.mistakes + next.mistakes,
+            tricksLost: total.tricksLost + next.tricksLost,
+            cardsReviewed: total.cardsReviewed + next.cardsReviewed
+          };
+        },
+        { blunders: 0, mistakes: 0, tricksLost: 0, cardsReviewed: 0 }
+      )
+    : analysis.seats[scope];
+  const visibleBoards = analysis.boards
+    .map((board) => ({
+      ...board,
+      items: scope === 'all' ? board.items : board.items.filter((item) => item.seat === scope)
+    }))
+    .filter((board) => board.items.length > 0);
+  const flagged = counts.blunders + counts.mistakes;
+
+  return (
+    <section className="panel mt-4 overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3.5">
+        <div className="flex items-start gap-2.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <BarChart3 size={17} />
+          </span>
+          <div>
+            <p className="text-[0.86rem] font-extrabold">{t('Match analysis', 'Analiza meczu')}</p>
+            <p className="mt-0.5 max-w-2xl text-[0.66rem] leading-relaxed faint">
+              {t(
+                'A card-by-card review of the deal. Every played card is compared with the engine’s best line; only choices that cost a trick are listed.',
+                'Przegląd rozgrywki karta po karcie. Każda zagrana karta jest porównywana z najlepszą linią silnika; wymieniamy tylko wybory, które kosztowały lewę.'
+              )}
+            </p>
+          </div>
+        </div>
+        <span className="chip !py-1 !text-[0.6rem]">
+          <CheckCircle2 size={12} /> {analysis.cardsReviewed} {t('cards reviewed', 'kart sprawdzonych')}
+        </span>
+      </div>
+
+      <div className="border-b border-[var(--line)] px-4 py-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Analysis player', 'Gracz w analizie')}>
+          <button
+            type="button"
+            className={cn('chip !py-1.5', scope === 'all' && 'accent')}
+            onClick={() => setScope('all')}
+            aria-pressed={scope === 'all'}
+          >
+            {t('All players', 'Wszyscy gracze')}
+            <span className="ml-1 text-[0.55rem] font-black opacity-70">
+              {SEATS.reduce((total, seat) => total + analysis.seats[seat].blunders + analysis.seats[seat].mistakes, 0)}
+            </span>
+          </button>
+          {SEATS.map((seat) => {
+            const name = room.seats[seat].name ?? seat;
+            const seatCounts = analysis.seats[seat];
+            const seatFlagged = seatCounts.blunders + seatCounts.mistakes;
+            return (
+              <button
+                key={seat}
+                type="button"
+                className={cn('chip !py-1.5', scope === seat && 'accent')}
+                onClick={() => setScope(seat)}
+                aria-pressed={scope === seat}
+              >
+                <span className="font-black">{seat}</span>
+                <span className="max-w-[6.5rem] truncate">{name}</span>
+                <span className={cn('text-[0.55rem] font-black', seatFlagged > 0 ? 'text-[var(--danger)]' : 'opacity-60')}>
+                  {seatFlagged}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <AnalysisStat label={t('Blunders', 'Rażące błędy')} value={counts.blunders} danger />
+          <AnalysisStat label={t('Mistakes', 'Błędy')} value={counts.mistakes} danger />
+          <AnalysisStat label={t('Tricks lost', 'Stracone lewy')} value={counts.tricksLost} danger />
+        </div>
+      </div>
+
+      {visibleBoards.length === 0 ? (
+        <div className="flex items-center gap-2.5 px-4 py-5 text-[0.76rem] muted">
+          <CheckCircle2 size={18} className="shrink-0 text-[var(--accent)]" />
+          {t(
+            flagged === 0
+              ? 'No clear card-play mistakes found. Nicely played.'
+              : 'No clear mistakes from this player in the reviewed cards.',
+            flagged === 0
+              ? 'Nie znaleziono wyraźnych błędów w rozgrywce. Dobra gra.'
+              : 'Brak wyraźnych błędów tego gracza w sprawdzonych kartach.'
+          )}
+        </div>
+      ) : (
+        <div className="divide-y divide-[var(--line)]">
+          {visibleBoards.map((board) => (
+            <div key={board.boardIndex}>
+              <div className="flex items-center justify-between gap-3 bg-[var(--surface-3)] px-4 py-2">
+                <p className="text-[0.64rem] font-black uppercase tracking-wider text-[var(--faint)]">
+                  {t('Board', 'Rozdanie')} {board.boardNumber}
+                </p>
+                <p className="text-[0.64rem] font-extrabold muted">{contractLabel(board.contract, lang)}</p>
+              </div>
+              {board.items.map((item, index) => (
+                <AnalysisRow key={`${item.boardIndex}-${item.trick}-${item.seat}-${index}`} item={item} room={room} lang={lang} t={t} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-start gap-1.5 border-t border-[var(--line)] px-4 py-2.5 text-[0.58rem] faint">
+        <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+        {t(
+          'The review uses the same deterministic card-play engine as the bots. A different but equivalent spot card is not flagged.',
+          'Analiza korzysta z tego samego deterministycznego silnika rozgrywki co boty. Inna, równoważna karta nie jest oznaczana.'
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function MatchSummary({ room }: { room: RoomView }) {
   const navigate = useNavigate();
@@ -70,6 +283,8 @@ export function MatchSummary({ room }: { room: RoomView }) {
           </div>
         </div>
       </section>
+
+      <MatchAnalysisPanel room={room} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_19rem]">
         <section className="panel overflow-hidden">
