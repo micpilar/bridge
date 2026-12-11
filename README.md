@@ -15,7 +15,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Solo against three bots** — Friendly, Club, or Expert. The Expert bot uses Monte Carlo simulation for card play.
 - **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live public presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
-- **Post-match analysis** — a persistent card-by-card review compares every played card with the engine’s best line, then lists the mistakes and blunders that cost tricks for all players or for a selected seat.
+- **Post-match analysis** — a persistent card-by-card review uses a double-dummy solver to compare every played card with the best legal card, then lists the mistakes and blunders that cost tricks for all players or for a selected seat.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
 - **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, a public player directory, and direct invitations. Guest play works without any keys.
 - **Polish / English** interface and warm parchment / midnight themes.
@@ -40,6 +40,10 @@ During play, the table draws you at the bottom, partner at the top, and opponent
 WJ Mini is the work of **Sławomir Maciejewski**. The supplied `wj_mini.pdf` is used as a local reference only; it is **not** redistributed in this repository, the Docker image, or the live app. The implementation is an original code interpretation of the mini chart. System names and terminology remain credited to their author.
 
 The 2NT continuation chart lists 4♣ twice, once as Gerber and once as diamonds. Bridge resolves this by using **4♣ as Gerber** and **4♦ as Texas diamonds**, and documents the choice in the in-game hints.
+
+## Double-dummy analysis credit
+
+Post-match analysis uses [bridge-dds](https://github.com/bookchris/bridge-dds-js), an Apache-2.0 JavaScript/WASM wrapper around Bo Haglund and Sören Hein's DDS double-dummy solver. The solver runs locally in a Web Worker; cards are not sent anywhere for analysis.
 
 ## Tech
 

@@ -1,8 +1,8 @@
-import type { Card, Contract, Deal, Seat } from '../engine/types';
+import { Dds, loadDds, type DealPbn } from 'bridge-dds';
+import type { Card, Contract, Deal, PlayState, Seat, Suit } from '../engine/types';
 import { SEATS } from '../engine/types';
 import { sideOf } from '../engine/cards';
 import { applyPlay, createPlayState, legalCards } from '../engine/play';
-import { chooseCard } from '../bots/play';
 import type { BoardSummary } from './protocol';
 
 export type AnalysisVerdict = 'blunder' | 'mistake';
@@ -39,6 +39,32 @@ export interface MatchAnalysis {
   cardsReviewed: number;
 }
 
+const SUIT_INDEX: Record<Suit, number> = { S: 0, H: 1, D: 2, C: 3 };
+const DDS_SUITS: Suit[] = ['S', 'H', 'D', 'C'];
+const SUIT_ORDER: Suit[] = ['S', 'H', 'D', 'C'];
+const SEAT_INDEX: Record<Seat, number> = { N: 0, E: 1, S: 2, W: 3 };
+const RANK_CHARS: Record<number, string> = {
+  10: 'T',
+  11: 'J',
+  12: 'Q',
+  13: 'K',
+  14: 'A'
+};
+
+let ddsPromise: Promise<Dds> | null = null;
+
+function getDds(): Promise<Dds> {
+  if (!ddsPromise) {
+    ddsPromise = loadDds()
+      .then((module) => new Dds(module))
+      .catch((error) => {
+        ddsPromise = null;
+        throw error;
+      });
+  }
+  return ddsPromise;
+}
+
 function emptyCounts(): AnalysisSeatCounts {
   return { blunders: 0, mistakes: 0, tricksLost: 0, cardsReviewed: 0 };
 }
@@ -52,115 +78,43 @@ function emptySeats(): Record<Seat, AnalysisSeatCounts> {
   };
 }
 
-function cardKey(card: Card): string {
-  return `${card.suit}${card.rank}`;
+function rankChar(rank: number): string {
+  return RANK_CHARS[rank] ?? String(rank);
 }
 
-/**
- * Group touching cards in the same suit. QJ, KQ or AKQ in one hand are
- * interchangeable for trick-taking: no opponent can hold a rank between them,
- * so keeping one or the other cannot change which tricks the side can win.
- * The heuristic rollout can still diverge slightly for them, so treating each
- * run as one choice prevents false "Q instead of J" mistakes.
- */
-export function equivalentCardGroups(cards: Card[]): Card[][] {
-  const groups: Card[][] = [];
-  for (const suit of ['S', 'H', 'D', 'C'] as const) {
-    const suited = cards
+function trumpIndex(contract: Contract): number {
+  return contract.strain === 'NT' ? 4 : SUIT_INDEX[contract.strain];
+}
+
+function handPbn(hand: Card[]): string {
+  return SUIT_ORDER.map((suit) => {
+    const ranks = hand
       .filter((card) => card.suit === suit)
-      .sort((a, b) => a.rank - b.rank);
-    let run: Card[] = [];
-    for (const card of suited) {
-      const previous = run[run.length - 1];
-      if (previous && card.rank === previous.rank + 1) {
-        run.push(card);
-      } else {
-        if (run.length > 0) groups.push(run);
-        run = [card];
-      }
-    }
-    if (run.length > 0) groups.push(run);
-  }
-  return groups;
+      .sort((a, b) => b.rank - a.rank)
+      .map((card) => rankChar(card.rank))
+      .join('');
+    return ranks || '-';
+  }).join('.');
 }
 
-/**
- * Play a card, then finish the deal with the same deterministic heuristic the
- * bots use. The result is the number of tricks the card's side would win from
- * this moment on. Comparing that number for every legal card gives a cheap,
- * consistent review of the actual choice.
- */
-function rolloutTricks(state: ReturnType<typeof createPlayState>, seat: Seat, card: Card): number {
-  let next = applyPlay(state, seat, card);
-  let guard = 0;
-  while (next.status === 'playing' && guard < 60) {
-    const currentSeat = next.currentPlayer;
-    const reply = chooseCard(next, currentSeat, { level: 'club' });
-    next = applyPlay(next, currentSeat, reply);
-    guard += 1;
-  }
-  return next.tricksWon[sideOf(seat)];
+function remainCardsPbn(hands: Record<Seat, Card[]>): string {
+  return `N:${SEATS.map((seat) => handPbn(hands[seat])).join(' ')}`;
 }
 
-function reviewCard(
-  state: ReturnType<typeof createPlayState>,
-  seat: Seat,
-  card: Card
-): Omit<PlayAnalysisItem, 'boardIndex' | 'boardNumber' | 'trick'> | null {
-  const legal = legalCards(state, seat);
-  if (legal.length <= 1) return null;
-  const actualKey = cardKey(card);
-  if (!legal.some((candidate) => cardKey(candidate) === actualKey)) return null;
-
-  const groups = equivalentCardGroups(legal);
-  let actualValue = -Infinity;
-  let bestValue = -Infinity;
-  let bestCard = legal[0]!;
-  for (const group of groups) {
-    // Use the best rollout in each touching run. The run is one equivalent
-    // choice, so a noisy +1 for one sibling must not turn the other into a
-    // reported mistake.
-    let groupValue = -Infinity;
-    let groupBest = group[0]!;
-    for (const candidate of group) {
-      const value = rolloutTricks(state, seat, candidate);
-      if (value > groupValue) {
-        groupValue = value;
-        groupBest = candidate;
-      }
-    }
-    if (group.some((candidate) => cardKey(candidate) === actualKey)) actualValue = groupValue;
-    if (groupValue > bestValue) {
-      bestValue = groupValue;
-      bestCard = groupBest;
-    }
-  }
-
-  const tricksLost = bestValue - actualValue;
-  if (tricksLost <= 0) return null;
+function dealPbn(state: PlayState): DealPbn {
+  const leader = state.currentTrick[0]?.seat ?? state.currentPlayer;
   return {
-    seat,
-    card,
-    bestCard,
-    verdict: tricksLost >= 2 ? 'blunder' : 'mistake',
-    tricksLost
+    trump: trumpIndex(state.contract),
+    first: SEAT_INDEX[leader],
+    currentTrickSuit: state.currentTrick.map((entry) => SUIT_INDEX[entry.card.suit]),
+    currentTrickRank: state.currentTrick.map((entry) => entry.card.rank),
+    remainCards: remainCardsPbn(state.hands)
   };
 }
 
-function analyseBoard(board: BoardSummary): BoardAnalysis {
-  const seats = emptySeats();
-  const analysis: BoardAnalysis = {
-    boardIndex: board.index,
-    boardNumber: board.boardNumber,
-    contract: board.contract,
-    items: [],
-    seats
-  };
-  if (!board.contract || !board.allHands || !board.play || board.play.tricks.length === 0) {
-    return analysis;
-  }
-
-  const deal: Deal = {
+function boardDeal(board: BoardSummary): Deal | null {
+  if (!board.allHands) return null;
+  return {
     boardNumber: board.boardNumber,
     dealer: board.dealer,
     vulnerability: board.vulnerability,
@@ -171,31 +125,133 @@ function analyseBoard(board: BoardSummary): BoardAnalysis {
       W: [...board.allHands.W]
     }
   };
-  let state = createPlayState(deal, board.contract);
+}
+
+function playedCardLabel(card: Card): string {
+  return `${card.suit}${rankChar(card.rank)}`;
+}
+
+function pushItem(analysis: BoardAnalysis, item: PlayAnalysisItem): void {
+  analysis.items.push(item);
+  const counts = analysis.seats[item.seat];
+  counts.tricksLost += item.tricksLost;
+  if (item.verdict === 'blunder') counts.blunders += 1;
+  else counts.mistakes += 1;
+}
+
+/**
+ * Find the double-dummy best card for a position where the recorded card was
+ * sub-optimal. `fallbackLost` is the exact loss reported by AnalysePlay; the
+ * solver is only used to name the card that would have kept those tricks.
+ */
+function bestCardFor(
+  dds: Dds,
+  state: PlayState,
+  actual: Card,
+  fallbackLost: number
+): { card: Card; lost: number } | null {
+  let result;
+  try {
+    result = dds.SolveBoardPBN(dealPbn(state), -1, 3, 1);
+  } catch {
+    return null;
+  }
+  if (result.cards <= 0) return null;
+
+  const actualSuit = SUIT_INDEX[actual.suit];
+  let actualScore: number | null = null;
+  for (let i = 0; i < result.cards; i++) {
+    if (result.suit[i] !== actualSuit) continue;
+    if (result.rank[i] === actual.rank || (result.equals[i]! & (1 << actual.rank)) !== 0) {
+      actualScore = result.score[i]!;
+      break;
+    }
+  }
+
+  let bestIndex = 0;
+  for (let i = 1; i < result.cards; i++) {
+    if (result.score[i]! > result.score[bestIndex]!) bestIndex = i;
+  }
+  const bestSuit = DDS_SUITS[result.suit[bestIndex]!];
+  if (!bestSuit) return null;
+  const lost = actualScore === null ? fallbackLost : result.score[bestIndex]! - actualScore;
+  if (lost <= 0) return null;
+  return {
+    card: { suit: bestSuit, rank: result.rank[bestIndex]! },
+    lost
+  };
+}
+
+async function analyseBoard(dds: Dds, board: BoardSummary): Promise<BoardAnalysis> {
+  const seats = emptySeats();
+  const analysis: BoardAnalysis = {
+    boardIndex: board.index,
+    boardNumber: board.boardNumber,
+    contract: board.contract,
+    items: [],
+    seats
+  };
+  if (!board.contract || !board.play || board.play.tricks.length === 0) return analysis;
+  const deal = boardDeal(board);
+  if (!deal) return analysis;
+
+  const contract = board.contract;
+  const trace = board.play.tricks
+    .flatMap((trick) => trick.cards.map((entry) => playedCardLabel(entry.card)))
+    .join('');
+
+  let solved;
+  try {
+    solved = dds.AnalysePlayPBN(
+      {
+        trump: trumpIndex(contract),
+        first: SEAT_INDEX[board.play.openingLeader],
+        currentTrickSuit: [],
+        currentTrickRank: [],
+        remainCards: remainCardsPbn(deal.hands)
+      },
+      { cards: trace }
+    );
+  } catch {
+    return analysis;
+  }
+
+  const declarerSide = sideOf(board.play.declarer);
+  let state = createPlayState(deal, contract);
+  let cardIndex = 0;
 
   for (const trick of board.play.tricks) {
     for (const played of trick.cards) {
-      if (state.status !== 'playing' || state.currentPlayer !== played.seat) {
-        return analysis;
-      }
+      if (state.status !== 'playing' || state.currentPlayer !== played.seat) return analysis;
+      const legal = legalCards(state, played.seat);
       const trickNumber = state.tricks.length + 1;
-      const reviewed = reviewCard(state, played.seat, played.card);
-      if (reviewed) {
-        analysis.items.push({
-          boardIndex: board.index,
-          boardNumber: board.boardNumber,
-          trick: trickNumber,
-          ...reviewed
-        });
-        const counts = seats[played.seat];
-        counts.tricksLost += reviewed.tricksLost;
-        if (reviewed.verdict === 'blunder') counts.blunders += 1;
-        else counts.mistakes += 1;
-      }
-      if (legalCards(state, played.seat).length > 1) {
+
+      if (legal.length > 1) {
         seats[played.seat].cardsReviewed += 1;
+        const before = solved.tricks[cardIndex];
+        const after = solved.tricks[cardIndex + 1];
+        if (before !== undefined && after !== undefined) {
+          const lost = sideOf(played.seat) === declarerSide ? before - after : after - before;
+          if (lost > 0) {
+            const best = bestCardFor(dds, state, played.card, lost);
+            if (best) {
+              pushItem(analysis, {
+                boardIndex: board.index,
+                boardNumber: board.boardNumber,
+                trick: trickNumber,
+                seat: played.seat,
+                card: played.card,
+                bestCard: best.card,
+                verdict: best.lost >= 2 ? 'blunder' : 'mistake',
+                tricksLost: best.lost
+              });
+            }
+          }
+        }
       }
+
       state = applyPlay(state, played.seat, played.card);
+      cardIndex += 1;
     }
   }
 
@@ -203,12 +259,28 @@ function analyseBoard(board: BoardSummary): BoardAnalysis {
 }
 
 /**
- * Review every card that was actually played. It is deliberately independent
- * of the result: a card can be a blunder even when the contract still makes,
- * and a lucky card is not praised just because the score was good.
+ * Review a finished match with a double-dummy solver. DDS reports the exact
+ * number of tricks each side can win after every recorded card, so a verdict
+ * only appears when the played card genuinely costs at least one trick.
+ * Equivalent touching cards have identical scores and are never paired.
  */
-export function analyseMatch(boards: BoardSummary[]): MatchAnalysis {
-  const reviewed = boards.map(analyseBoard);
+export async function analyseMatch(boards: BoardSummary[]): Promise<MatchAnalysis> {
+  const dds = await getDds();
+  const reviewed: BoardAnalysis[] = [];
+  for (const board of boards) {
+    try {
+      reviewed.push(await analyseBoard(dds, board));
+    } catch {
+      reviewed.push({
+        boardIndex: board.index,
+        boardNumber: board.boardNumber,
+        contract: board.contract,
+        items: [],
+        seats: emptySeats()
+      });
+    }
+  }
+
   const seats = emptySeats();
   for (const board of reviewed) {
     for (const seat of SEATS) {
@@ -220,6 +292,7 @@ export function analyseMatch(boards: BoardSummary[]): MatchAnalysis {
       target.cardsReviewed += source.cardsReviewed;
     }
   }
+
   return {
     boards: reviewed,
     seats,

@@ -27,8 +27,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The double-dummy worker is only needed after a match, so keep it out
+        // of the initial install and cache it on first use instead.
+        globIgnores: ['**/analysis.worker-*.js'],
         navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/analysis\.worker-.*\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'bridge-analysis', expiration: { maxEntries: 2 } }
+          },
           {
             urlPattern: ({ request }) => request.destination === 'font',
             handler: 'CacheFirst',

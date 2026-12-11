@@ -8,13 +8,18 @@ import {
   Crown,
   Flag,
   ListOrdered,
+  Loader2,
   RotateCcw,
   Trophy
 } from 'lucide-react';
 import type { Card, Seat } from '../../engine/types';
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../../engine/types';
-import type { RoomView } from '../../shared/protocol';
-import { analyseMatch, type AnalysisSeatCounts, type PlayAnalysisItem } from '../../shared/analysis';
+import type { BoardSummary, RoomView } from '../../shared/protocol';
+import type {
+  AnalysisSeatCounts,
+  MatchAnalysis,
+  PlayAnalysisItem
+} from '../../shared/analysis';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
@@ -84,15 +89,97 @@ function AnalysisStat({ label, value, danger = false }: { label: string; value: 
   );
 }
 
+/**
+ * The double-dummy review is deliberately heavier than a normal render, so it
+ * runs in a worker. Room broadcasts rebuild the boards array even when the
+ * finished match has not changed; the serialized key prevents a re-run for
+ * presence or chat updates.
+ */
+function useMatchAnalysis(boards: BoardSummary[]): {
+  analysis: MatchAnalysis | null;
+  loading: boolean;
+  failed: boolean;
+} {
+  const boardsKey = useMemo(() => JSON.stringify(boards), [boards]);
+  const [result, setResult] = useState<{ key: string; analysis: MatchAnalysis } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let worker: Worker | null = null;
+    setLoading(true);
+    setFailed(false);
+
+    const finish = (response: { key: string; analysis?: MatchAnalysis }) => {
+      if (cancelled || response.key !== boardsKey) return;
+      setLoading(false);
+      if (response.analysis) {
+        setResult({ key: boardsKey, analysis: response.analysis });
+      } else {
+        setFailed(true);
+      }
+    };
+
+    try {
+      worker = new Worker(new URL('../analysis.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (event: MessageEvent<{ key: string; analysis?: MatchAnalysis; error?: string }>) => {
+        finish(event.data);
+      };
+      worker.onerror = () => {
+        if (!cancelled) {
+          setLoading(false);
+          setFailed(true);
+        }
+      };
+      worker.postMessage({ key: boardsKey, boards });
+    } catch {
+      setLoading(false);
+      setFailed(true);
+    }
+
+    return () => {
+      cancelled = true;
+      worker?.terminate();
+    };
+  }, [boardsKey]);
+
+  return {
+    analysis: result?.key === boardsKey ? result.analysis : null,
+    loading: !failed && (!result || result.key !== boardsKey || loading),
+    failed
+  };
+}
+
 function MatchAnalysisPanel({ room }: { room: RoomView }) {
   const { t, lang } = useLang();
   const [scope, setScope] = useState<Seat | 'all'>('all');
   const boards = room.game?.boards ?? [];
-  // Room broadcasts rebuild the boards array even when the finished match has
-  // not changed. Keep the replay from running again for presence or chat
-  // updates by keying the memo on the board contents.
-  const boardsKey = useMemo(() => JSON.stringify(boards), [boards]);
-  const analysis = useMemo(() => analyseMatch(boards), [boardsKey]);
+  const { analysis, loading, failed } = useMatchAnalysis(boards);
+
+  if (!analysis) {
+    return (
+      <section className="panel mt-4 overflow-hidden">
+        <div className="flex items-center gap-3 px-4 py-5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <BarChart3 size={17} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.86rem] font-extrabold">{t('Match analysis', 'Analiza meczu')}</p>
+            <p className="mt-0.5 text-[0.66rem] faint">
+              {loading
+                ? t('Double-dummy review in progress…', 'Trwa analiza z otwartymi kartami…')
+                : failed
+                  ? t('Analysis unavailable on this device.', 'Analiza niedostępna na tym urządzeniu.')
+                  : t('Analysis unavailable.', 'Analiza niedostępna.')}
+            </p>
+          </div>
+          {loading && <Loader2 size={17} className="animate-spin text-[var(--accent)]" />}
+        </div>
+      </section>
+    );
+  }
+
   const counts: AnalysisSeatCounts = scope === 'all'
     ? SEATS.reduce(
         (total, seat) => {
@@ -126,8 +213,8 @@ function MatchAnalysisPanel({ room }: { room: RoomView }) {
             <p className="text-[0.86rem] font-extrabold">{t('Match analysis', 'Analiza meczu')}</p>
             <p className="mt-0.5 max-w-2xl text-[0.66rem] leading-relaxed faint">
               {t(
-                'A card-by-card review of the deal. Every played card is compared with the engine’s best line; only choices that cost a trick are listed.',
-                'Przegląd rozgrywki karta po karcie. Każda zagrana karta jest porównywana z najlepszą linią silnika; wymieniamy tylko wybory, które kosztowały lewę.'
+                'A card-by-card review of the deal. Every played card is checked with a double-dummy solver; only choices that cost a trick are listed.',
+                'Przegląd rozgrywki karta po karcie. Każda zagrana karta jest sprawdzana solverem z otwartymi kartami; wymieniamy tylko wybory, które kosztowały lewę.'
               )}
             </p>
           </div>
@@ -212,8 +299,8 @@ function MatchAnalysisPanel({ room }: { room: RoomView }) {
       <div className="flex items-start gap-1.5 border-t border-[var(--line)] px-4 py-2.5 text-[0.58rem] faint">
         <AlertTriangle size={12} className="mt-0.5 shrink-0" />
         {t(
-          'The review uses the same deterministic card-play engine as the bots. A different but equivalent spot card is not flagged.',
-          'Analiza korzysta z tego samego deterministycznego silnika rozgrywki co boty. Inna, równoważna karta nie jest oznaczana.'
+          'The review solves the remaining cards with the DDS double-dummy engine. Equivalent touching cards have the same value and are never flagged against each other.',
+          'Analiza rozwiązuje pozostałe karty silnikiem double-dummy DDS. Karty stykające się mają tę samą wartość i nigdy nie są oznaczane przeciwko sobie.'
         )}
       </div>
     </section>

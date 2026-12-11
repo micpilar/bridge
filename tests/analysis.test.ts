@@ -7,7 +7,7 @@ import { auctionComplete, currentBidder } from '../src/engine/auction';
 import { applyPlay, createPlayState, legalCards } from '../src/engine/play';
 import { chooseBid } from '../src/wj/system';
 import { chooseCard } from '../src/bots/play';
-import { analyseMatch, equivalentCardGroups } from '../src/shared/analysis';
+import { analyseMatch } from '../src/shared/analysis';
 
 function seededRng(seed = 1): Rng {
   let state = seed >>> 0;
@@ -70,7 +70,7 @@ function playBoard(seed: number): BoardState {
 }
 
 describe('match analysis', () => {
-  it('reviews every card played with more than one legal choice', () => {
+  it('reviews every card played with more than one legal choice', async () => {
     const board = playBoard(7);
     expect(board.status).toBe('scored');
     expect(board.play).not.toBeNull();
@@ -84,7 +84,7 @@ describe('match analysis', () => {
       }
     }
 
-    const analysis = analyseMatch([toSummary(board)]);
+    const analysis = await analyseMatch([toSummary(board)]);
     expect(analysis.cardsReviewed).toBe(expectedReviewed);
     expect(analysis.cardsReviewed).toBeGreaterThan(0);
     expect(analysis.boards).toHaveLength(1);
@@ -93,6 +93,7 @@ describe('match analysis', () => {
     for (const item of analysis.boards[0]!.items) {
       expect(item.tricksLost).toBeGreaterThanOrEqual(1);
       expect(item.verdict).toBe(item.tricksLost >= 2 ? 'blunder' : 'mistake');
+      expect(item.bestCard).not.toEqual(item.card);
     }
 
     for (const seat of ['N', 'E', 'S', 'W'] as const) {
@@ -104,39 +105,34 @@ describe('match analysis', () => {
     }
   });
 
-  it('groups touching cards in the same suit as one equivalent choice', () => {
-    const groups = equivalentCardGroups([
-      { suit: 'S', rank: 14 },
-      { suit: 'S', rank: 13 },
-      { suit: 'S', rank: 12 },
-      { suit: 'H', rank: 12 },
-      { suit: 'H', rank: 10 },
-      { suit: 'D', rank: 11 },
-      { suit: 'D', rank: 10 },
-      { suit: 'C', rank: 2 }
-    ]);
-    const ranks = groups.map((group) => group.map((card) => `${card.suit}${card.rank}`));
-    expect(ranks).toEqual([
-      ['S12', 'S13', 'S14'],
-      ['H10'],
-      ['H12'],
-      ['D10', 'D11'],
-      ['C2']
-    ]);
+  it('does not flag touching cards in the same suit against each other', async () => {
+    const boards = [14, 2, 3].map((seed) => toSummary(playBoard(seed)));
+    const analysis = await analyseMatch(boards);
+    for (const board of analysis.boards) {
+      for (const item of board.items) {
+        const sameSuitAndTouching =
+          item.card.suit === item.bestCard.suit &&
+          Math.abs(item.card.rank - item.bestCard.rank) <= 1;
+        expect(sameSuitAndTouching).toBe(false);
+      }
+    }
   });
 
-  it('does not report Q/J as different when they are touching cards', () => {
+  it('reports the double-dummy blunder on a known board', async () => {
     const board = playBoard(14);
-    const analysis = analyseMatch([toSummary(board)]);
-    const touchingHonours = analysis.boards[0]!.items.find((item) => {
-      const ranks = [item.card.rank, item.bestCard.rank].sort((a, b) => a - b);
-      return item.card.suit === item.bestCard.suit && ranks[0] === 11 && ranks[1] === 12;
-    });
-    expect(touchingHonours).toBeUndefined();
+    const analysis = await analyseMatch([toSummary(board)]);
+    const item = analysis.boards[0]!.items.find(
+      (entry) => entry.trick === 4 && entry.seat === 'N' && entry.card.suit === 'D' && entry.card.rank === 9
+    );
+    expect(item).toBeDefined();
+    expect(item!.bestCard.suit).toBe('D');
+    expect(item!.bestCard.rank).toBe(14);
+    expect(item!.tricksLost).toBe(2);
+    expect(item!.verdict).toBe('blunder');
   });
 
-  it('ignores boards without a completed play', () => {
-    const analysis = analyseMatch([
+  it('ignores boards without a completed play', async () => {
+    const analysis = await analyseMatch([
       {
         index: 0,
         boardNumber: 1,
