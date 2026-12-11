@@ -15,7 +15,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 - **Solo against three bots** — Friendly, Club, or Expert. The Expert bot uses Monte Carlo simulation for card play.
 - **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live public presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
-- **Post-match analysis** — a persistent card-by-card review uses a double-dummy solver to compare every played card with the best legal card, then lists the mistakes and blunders that cost tricks for all players or for a selected seat.
+- **Post-match analysis** — a persistent card-by-card review uses a double-dummy solver to compare every played card with the best legal card, lists the mistakes and blunders that cost tricks for all players or a selected seat, and explains why the recommended card does better.
 - **Scoring** — Chicago (default), rubber, and single-deal. Chicago carries partscores, rotates vulnerability across four boards, and settles an unfinished partscore at the end.
 - **Optional accounts** — Supabase username/password accounts with no email required, Elo leaderboards, match history, achievements, a public player directory, and direct invitations. Guest play works without any keys.
 - **Polish / English** interface and warm parchment / midnight themes.

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Crown,
   Flag,
+  Lightbulb,
   ListOrdered,
   Loader2,
   RotateCcw,
@@ -68,6 +69,13 @@ function AnalysisRow({
           {' · '}
           {t('Best', 'Najlepsza')}{' '}
           <span className={cn('font-extrabold', cardTone(item.bestCard))}>{playedCardLabel(item.bestCard)}</span>
+        </p>
+        <p className="mt-1 flex items-start gap-1.5 text-[0.62rem] leading-relaxed muted">
+          <Lightbulb size={11} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+          <span>
+            <span className="font-extrabold text-[var(--accent)]">{t('Why', 'Dlaczego')}:</span>{' '}
+            {lang === 'pl' ? item.reason.pl : item.reason.en}
+          </span>
         </p>
       </div>
       <span className={cn('chip !py-0.5 !text-[0.56rem]', blunder ? 'border-[color-mix(in_srgb,var(--danger)_45%,transparent)] bg-[var(--danger-soft)] text-[var(--danger)]' : 'border-[color-mix(in_srgb,var(--gold)_45%,transparent)] text-[var(--gold)]')}>

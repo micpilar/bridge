@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoardSummary } from '../src/shared/protocol';
 import type { Rng } from '../src/engine/cards';
 import type { BoardState } from '../src/engine/types';
+import { RANK_NAMES, SUIT_SYMBOLS } from '../src/engine/types';
 import { createMatch, applyAuctionCall, applyCardPlay, currentBoard } from '../src/engine/match';
 import { auctionComplete, currentBidder } from '../src/engine/auction';
 import { applyPlay, createPlayState, legalCards } from '../src/engine/play';
@@ -94,6 +95,15 @@ describe('match analysis', () => {
       expect(item.tricksLost).toBeGreaterThanOrEqual(1);
       expect(item.verdict).toBe(item.tricksLost >= 2 ? 'blunder' : 'mistake');
       expect(item.bestCard).not.toEqual(item.card);
+      expect(item.reason.en.length).toBeGreaterThan(20);
+      expect(item.reason.pl.length).toBeGreaterThan(20);
+      expect(item.reason.en).not.toBe(item.reason.pl);
+      const actualLabel = `${RANK_NAMES[item.card.rank]}${SUIT_SYMBOLS[item.card.suit]}`;
+      const bestLabel = `${RANK_NAMES[item.bestCard.rank]}${SUIT_SYMBOLS[item.bestCard.suit]}`;
+      expect(item.reason.en).toContain(actualLabel);
+      expect(item.reason.en).toContain(bestLabel);
+      expect(item.reason.pl).toContain(actualLabel);
+      expect(item.reason.pl).toContain(bestLabel);
     }
 
     for (const seat of ['N', 'E', 'S', 'W'] as const) {
@@ -129,6 +139,9 @@ describe('match analysis', () => {
     expect(item!.bestCard.rank).toBe(14);
     expect(item!.tricksLost).toBe(2);
     expect(item!.verdict).toBe('blunder');
+    expect(item!.reason.en).toContain('A♦');
+    expect(item!.reason.en).toContain('9♦');
+    expect(item!.reason.pl).toContain('A♦');
   });
 
   it('ignores boards without a completed play', async () => {
