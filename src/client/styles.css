@@ -1195,10 +1195,11 @@ a {
 .table-hand-call {
   margin-left: 0.35rem;
   border-radius: 0.45rem;
+  border: 1px solid rgba(23, 60, 49, 0.22);
   background: #f7e7bd;
   color: #173c31;
-  padding: 0.16rem 0.62rem;
-  font-size: clamp(0.88rem, 3.2vw, 1.05rem);
+  padding: 0.18rem 0.55rem;
+  font-size: clamp(0.9rem, 3.2vw, 1.15rem);
   font-weight: 900;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
@@ -1206,6 +1207,7 @@ a {
 }
 
 .table-hand-call.pass {
+  border-color: rgba(243, 251, 246, 0.24);
   background: rgba(243, 251, 246, 0.16);
   color: rgba(243, 251, 246, 0.82);
   box-shadow: none;
