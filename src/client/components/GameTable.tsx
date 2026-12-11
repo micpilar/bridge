@@ -99,7 +99,11 @@ function SeatPod({
         <RoleChip role={role} />
         {lastCall && (
           <span
-            className={cn('seat-last-call', lastCall.type === 'pass' && 'pass')}
+            className={cn(
+              'seat-last-call',
+              align === 'center' ? 'top-call' : 'side-call',
+              lastCall.type === 'pass' && 'pass'
+            )}
             aria-label={t(`Last call: ${callLabel(lastCall, 'en')}`, `Ostatnia odzywka: ${callLabel(lastCall, 'pl')}`)}
           >
             {callLabel(lastCall, lang)}
@@ -893,7 +897,14 @@ export function GameTable({ room }: { room: RoomView }) {
                     {!spectator && <span className="font-black text-[var(--accent)]">{mainHandSeat}</span>}
                     {!spectator && roleFor(mainHandSeat) && <span> · {roleFor(mainHandSeat)}</span>}
                     {!spectator && lastCallForSeat[mainHandSeat] && (
-                      <span className="table-hand-call">{callLabel(lastCallForSeat[mainHandSeat]!, lang)}</span>
+                      <span
+                        className={cn(
+                          'table-hand-call',
+                          lastCallForSeat[mainHandSeat]!.type === 'pass' && 'pass'
+                        )}
+                      >
+                        {callLabel(lastCallForSeat[mainHandSeat]!, lang)}
+                      </span>
                     )}
                   </p>
                 </div>

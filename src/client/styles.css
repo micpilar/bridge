@@ -1040,25 +1040,38 @@ a {
 
 .seat-last-call {
   position: absolute;
-  top: -0.38rem;
-  right: -0.16rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: #f3e4b5;
+  z-index: 4;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(23, 60, 49, 0.22);
+  background: #f7e7bd;
   color: #173c31;
-  padding: 0.04rem 0.3rem;
-  font-size: 0.54rem;
+  padding: 0.18rem 0.55rem;
+  font-size: clamp(0.9rem, 3.2vw, 1.15rem);
   font-weight: 900;
-  line-height: 1.2;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
   pointer-events: none;
   white-space: nowrap;
 }
 
+.seat-last-call.top-call {
+  position: static;
+  margin-left: 0.2rem;
+  transform: none;
+}
+
+.seat-last-call.side-call {
+  bottom: calc(100% + 0.35rem);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .seat-last-call.pass {
   background: rgba(243, 251, 246, 0.16);
-  border-color: rgba(243, 251, 246, 0.18);
-  color: rgba(243, 251, 246, 0.72);
+  border-color: rgba(243, 251, 246, 0.24);
+  color: rgba(243, 251, 246, 0.86);
   box-shadow: none;
 }
 
@@ -1180,13 +1193,22 @@ a {
 }
 
 .table-hand-call {
-  margin-left: 0.3rem;
-  border-radius: 999px;
-  background: #f3e4b5;
+  margin-left: 0.35rem;
+  border-radius: 0.45rem;
+  background: #f7e7bd;
   color: #173c31;
-  padding: 0.02rem 0.32rem;
-  font-size: 0.52rem;
+  padding: 0.16rem 0.62rem;
+  font-size: clamp(0.88rem, 3.2vw, 1.05rem);
   font-weight: 900;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.table-hand-call.pass {
+  background: rgba(243, 251, 246, 0.16);
+  color: rgba(243, 251, 246, 0.82);
+  box-shadow: none;
 }
 
 .table-hand-status {
@@ -1388,7 +1410,6 @@ a {
     width: 100%;
     gap: 0.28rem;
     padding: 0.3rem 0.32rem;
-    overflow: hidden;
   }
 
   .side-seat .avatar.sm {
