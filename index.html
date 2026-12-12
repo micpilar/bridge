@@ -11,6 +11,20 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          var storedTheme = localStorage.getItem('bridge.theme');
+          var dark = storedTheme ? storedTheme === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          var storedLang = localStorage.getItem('bridge.lang');
+          var polish = storedLang === 'pl' || (!storedLang && navigator.language.toLowerCase().indexOf('pl') === 0);
+          document.documentElement.lang = polish ? 'pl' : 'en';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#071a16' : '#f3eee2');
+        } catch (error) {}
+      })();
+    </script>
     <title>Bridge</title>
   </head>
   <body>

@@ -110,6 +110,12 @@ describe('WJ opening chart', () => {
     expect(suggestions.some((suggestion) => suggestion.call.type === 'bid' && suggestion.call.level === 2)).toBe(false);
   });
 
+  it('opens a four-level pre-empt on shape and top honours, not a dead HCP range', () => {
+    const cards = hand({ S: 'AKQJ987', H: '32', D: 'Q32', C: '32' });
+    const suggestion = topCall({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
+    expect(suggestion.call).toEqual({ type: 'bid', level: 4, strain: 'S' });
+  });
+
   it('passes a shapeless 8-count', () => {
     const cards = hand({ S: '432', H: '432', D: '432', C: 'J432' });
     const suggestion = topCall({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
@@ -597,6 +603,177 @@ describe('WJ systemic explanations', () => {
       expect(suggestion.explanation).toContain('three aces');
       expect(suggestion.explanation).toContain('Blackwood');
     }
+  });
+});
+
+describe('WJ chart fallthrough regressions', () => {
+  it('re bids the five-card diamond suit after the negative 1♦', () => {
+    const suggestion = topCall({
+      hand: hand({ S: 'KQ2', H: 'QJ2', D: 'AQJ32', C: '32' }),
+      auction: auctionOf(['1C', 'P', '1D', 'P']),
+      seat: 'N'
+    });
+    expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'D' });
+  });
+
+  it('shows 3NT with 17+ balanced over 1♣ and 1♦', () => {
+    const cards = hand({ S: 'QJ4', H: 'KQ4', D: 'AKJ4', C: 'Q32' });
+    const overClub = topCall({ hand: cards, auction: auctionOf(['1C', 'P']), seat: 'S' });
+    const overDiamond = topCall({ hand: cards, auction: auctionOf(['1D', 'P']), seat: 'S' });
+    for (const suggestion of [overClub, overDiamond]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'NT' });
+    }
+  });
+
+  it('invites with 15–17 opposite the 1♦ constructive raise', () => {
+    const suggestion = topCall({
+      hand: hand({ S: 'KQ2', H: 'QJ2', D: 'AQJ32', C: 'J2' }),
+      auction: auctionOf(['1D', 'P', '2D', 'P']),
+      seat: 'N'
+    });
+    expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'D' });
+  });
+
+  it('only doubles 2NT for penalty with 20+ HCP', () => {
+    const cards = hand({ S: 'AK32', H: 'KQ4', D: 'QJ4', C: 'K32' });
+    const weakNotrump = suggestBids({ hand: cards, auction: auctionOf(['1NT']), seat: 'E' });
+    const strongNotrump = suggestBids({ hand: cards, auction: auctionOf(['2NT']), seat: 'E' });
+    expect(weakNotrump.some((suggestion) => suggestion.call.type === 'double')).toBe(true);
+    expect(strongNotrump.some((suggestion) => suggestion.call.type === 'double')).toBe(false);
+  });
+
+  it('does not pass opener’s forcing 18–22 rebid after the negative 1♦', () => {
+    const suggestion = topCall({
+      hand: hand({ S: 'J32', H: 'Q32', D: '432', C: '432' }),
+      auction: auctionOf(['1C', 'P', '1D', 'P', '2H', 'P']),
+      seat: 'S'
+    });
+    expect(suggestion.call.type).toBe('bid');
+    expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'H' });
+  });
+
+  it('continues the 1♠–2♥ and 1NT–3♣ transfer sequences', () => {
+    const twoOverOne = topCall({
+      hand: hand({ S: 'Q32', H: 'AKJ32', D: 'KQ2', C: '32' }),
+      auction: auctionOf(['1S', 'P', '2H', 'P', '3H', 'P']),
+      seat: 'S'
+    });
+    expect(twoOverOne.call).toEqual({ type: 'bid', level: 4, strain: 'H' });
+
+    const transfer = topCall({
+      hand: hand({ S: 'K32', H: 'Q32', D: 'AQJ432', C: '2' }),
+      auction: auctionOf(['1NT', 'P', '3C', 'P', '3D', 'P']),
+      seat: 'S'
+    });
+    expect(transfer.call).toEqual({ type: 'bid', level: 3, strain: 'NT' });
+  });
+
+  it('accepts the 1M–1NT–2NT invite and continues minor 2-over-1 auctions', () => {
+    const overHeart = topCall({
+      hand: hand({ S: 'K32', H: '32', D: 'QJ32', C: 'Q432' }),
+      auction: auctionOf(['1H', 'P', '1NT', 'P', '2NT', 'P']),
+      seat: 'S'
+    });
+    const overSpade = topCall({
+      hand: hand({ S: '32', H: 'K32', D: 'QJ32', C: 'Q432' }),
+      auction: auctionOf(['1S', 'P', '1NT', 'P', '2NT', 'P']),
+      seat: 'S'
+    });
+    for (const suggestion of [overHeart, overSpade]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'NT' });
+    }
+
+    const minor = topCall({
+      hand: hand({ S: 'K32', H: 'Q32', D: '32', C: 'AQ432' }),
+      auction: auctionOf(['1D', 'P', '2C', 'P', '2D', 'P']),
+      seat: 'S'
+    });
+    expect(minor.call.type).toBe('bid');
+  });
+
+  it('gives the weak-two diamond opener and responder natural continuations', () => {
+    const opener = topCall({
+      hand: hand({ S: '32', H: 'K32', D: 'QJ9872', C: 'Q32' }),
+      auction: auctionOf(['2D', 'P', '2NT', 'P']),
+      seat: 'N'
+    });
+    expect(opener.call).toEqual({ type: 'bid', level: 3, strain: 'D' });
+
+    const responder = topCall({
+      hand: hand({ S: 'KQ32', H: 'Q32', D: '32', C: 'QJ32' }),
+      auction: auctionOf(['2D', 'P', '2NT', 'P', '3D', 'P']),
+      seat: 'S'
+    });
+    expect(responder.call).toEqual({ type: 'pass' });
+  });
+
+  it('continues the king ask after every Gerber ace response', () => {
+    const askerHand = hand({ S: 'K32', H: 'Q32', D: 'AQ32', C: 'K32' });
+    for (const response of ['4D', '4H', '4S', '4NT', '5C']) {
+      const suggestion = topCall({
+        hand: askerHand,
+        auction: auctionOf(['1NT', 'P', '4C', 'P', response, 'P']),
+        seat: 'S'
+      });
+      expect(suggestion.rule).toBe('gerber-king-ask');
+      expect(suggestion.call.type).toBe('bid');
+    }
+  });
+
+  it('answers Blackwood 5NT with four aces and the trump king', () => {
+    const suggestion = topCall({
+      hand: hand({ S: 'AK32', H: 'A32', D: 'A32', C: 'A32' }),
+      auction: auctionOf(['1S', 'P', '4NT', 'P']),
+      seat: 'N'
+    });
+    expect(suggestion.call).toEqual({ type: 'bid', level: 5, strain: 'NT' });
+    expect(suggestion.rule).toBe('blackwood-5');
+  });
+
+  it('does not reuse uncontested transfer or Stayman meanings after an overcall', () => {
+    const overTwoClubs = suggestBids({
+      hand: hand({ S: 'K32', H: 'KQJ32', D: 'K32', C: '32' }),
+      auction: auctionOf(['1NT', '2C']),
+      seat: 'S'
+    });
+    const overTwoDiamonds = suggestBids({
+      hand: hand({ S: 'KQJ32', H: 'K32', D: 'K32', C: '32' }),
+      auction: auctionOf(['1NT', '2D']),
+      seat: 'S'
+    });
+    for (const suggestions of [overTwoClubs, overTwoDiamonds]) {
+      expect(suggestions.some((suggestion) => /transfer|stayman|gerber|blackwood/i.test(suggestion.rule))).toBe(false);
+    }
+  });
+
+  it('uses the WJ competitive meanings after doubles and overcalls', () => {
+    const afterClubDouble = suggestBids({
+      hand: hand({ S: 'Q32', H: 'AKQ2', D: 'K32', C: 'J32' }),
+      auction: auctionOf(['1C', 'X']),
+      seat: 'S'
+    });
+    expect(afterClubDouble[0]?.call).toEqual({ type: 'bid', level: 1, strain: 'H' });
+    expect(afterClubDouble.some((suggestion) => suggestion.call.type === 'redouble')).toBe(false);
+
+    const afterNotrumpDouble = topCall({
+      hand: hand({ S: '32', H: 'AKQJ32', D: 'K32', C: '32' }),
+      auction: auctionOf(['1NT', 'X']),
+      seat: 'S'
+    });
+    expect(afterNotrumpDouble.call).toEqual({ type: 'bid', level: 3, strain: 'H' });
+
+    const fourSpades = topCall({
+      hand: hand({ S: 'AKQ2', H: '32', D: 'Q32', C: 'J32' }),
+      auction: auctionOf(['1C', '1H']),
+      seat: 'S'
+    });
+    const sixSpades = topCall({
+      hand: hand({ S: 'AKQJ32', H: '32', D: 'K32', C: '32' }),
+      auction: auctionOf(['1C', '1H']),
+      seat: 'S'
+    });
+    expect(fourSpades.call.type).toBe('double');
+    expect(sixSpades.call).toEqual({ type: 'bid', level: 1, strain: 'S' });
   });
 });
 

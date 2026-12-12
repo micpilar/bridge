@@ -90,10 +90,8 @@ export function afterPartnerTakeoutDouble(ctx: BidContext, analysis: Analysis): 
     if (H <= 6 && s.C < 3) {
       suggestions.push(B(1, 'D', 5, 'X-1C-1D', '1♦ — negative: 0–6 HCP without three clubs.', '1♦ — negat: 0–6 PC bez trzech trefli.', true, 0.95));
     }
-    if (H >= 10) {
-      suggestions.push(make({ type: 'redouble' }, 6, 'X-1C-XX', 'Redouble — 10+ HCP, penalty interest.', 'Rekontra — od 10 PC, zainteresowanie kontrą karną.', true, 0.9));
-    }
-    // All other responses mean the same as without interference.
+    // WJ XIV has no redouble here: every other response means exactly what it
+    // means without the double, so the normal response chart supplies them.
     return suggestions.length ? suggestions : null;
   }
 
@@ -128,6 +126,13 @@ export function after1NTDouble(ctx: BidContext, analysis: Analysis): BidSuggesti
         suggestions.push(B(level, suit, 12, `1NT-X-${suit}`, `${level}${suit} — natural, five-card suit, 8+ HCP; not forcing and transfers are off.`, `${level}${suit} — odzywka naturalna: pięciokartowy kolor, od 8 PC; nieforsująca, teksasy wyłączone.`));
       }
     }
+    // WJ XVI(d): a jump to the three level is forcing to game, 8+ HCP and a
+    // five-card suit. It outranks the redouble so a long suit is shown first.
+    for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
+      if (s[suit] >= 5) {
+        suggestions.push(B(3, suit, 4, `1NT-X-3${suit}`, `3${suit} — forcing to game: 8+ HCP and a five-card suit; transfers are off.`, `3${suit} — forsuje do końcówki: od 8 PC i pięciokartowy kolor; teksasy wyłączone.`));
+      }
+    }
   }
   return suggestions.length ? suggestions : null;
 }
@@ -151,13 +156,13 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
 
   // Sputnik double and the sputnik-style double with spades.
   if (H >= 7 && their === 'S' && s.H >= 4 && s.S < 4 && openingCall.strain !== 'NT') {
-    suggestions.push(X(5, 'sputnik-hearts', 'Double — Sputnik: four hearts, 7+ HCP, forcing one round. (Alert)', 'Kontra — Sputnik: cztery kiery, od 7 PC, forsuje na jedno okrążenie. (Alert)', 0.95));
+    suggestions.push(X(3, 'sputnik-hearts', 'Double — Sputnik: four hearts, 7+ HCP, forcing one round. (Alert)', 'Kontra — Sputnik: cztery kiery, od 7 PC, forsuje na jedno okrążenie. (Alert)', 0.95));
   }
-  if (H >= 7 && their === 'H' && s.S >= 4 && openingCall.strain !== 'NT') {
-    suggestions.push(X(5, 'double-spades', 'Double — four spades, 7+ HCP, forcing one round. (Alert)', 'Kontra — cztery piki, od 7 PC, forsuje na jedno okrążenie. (Alert)', 0.95));
+  if (H >= 7 && their === 'H' && s.S === 4 && openingCall.strain !== 'NT') {
+    suggestions.push(X(3, 'double-spades', 'Double — exactly four spades, 7+ HCP, forcing one round. (Alert)', 'Kontra — dokładnie cztery piki, od 7 PC, forsuje na jedno okrążenie. (Alert)', 0.95));
   }
   if (H >= 7 && their === 'H' && s.S >= 5) {
-    suggestions.push(B(1, 'S', 6, 'overcall-1S', '1♠ — five or six spades, 7+ HCP, forcing one round.', '1♠ — pięć lub sześć pików, od 7 PC, forsuje na jedno okrążenie.'));
+    suggestions.push(B(1, 'S', 3, 'overcall-1S', '1♠ — five or six spades, 7+ HCP, forcing one round.', '1♠ — pięć lub sześć pików, od 7 PC, forsuje na jedno okrążenie.'));
   }
 
   // Cue-bid of the opponent's suit: stopper inquiry, 12+.
@@ -231,9 +236,13 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
   const suggestions: BidSuggestion[] = [];
 
   if (their.strain === 'NT') {
-    // Penalty double against a weak no-trump; natural suit overcalls otherwise.
-    if (H >= 16) {
+    // Penalty double against a weak 1NT; a strong 2NT opening (23–24 here)
+    // needs a much bigger hand before doubling is credible.
+    if (their.level === 1 && H >= 16) {
       suggestions.push(X(4, 'penalty-1NT', 'Double — penalty: 16+ HCP opposite a 1NT opening.', 'Kontra — karna: od 16 PC przeciwko otwarciu 1BA.', 0.9));
+    }
+    if (their.level >= 2 && H >= 20) {
+      suggestions.push(X(4, 'penalty-2NT', `Double — penalty: 20+ HCP opposite a ${their.level}NT opening.`, `Kontra — karna: od 20 PC przeciwko otwarciu ${their.level}BA.`, 0.9));
     }
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (s[suit] >= 6 && H >= 10) {

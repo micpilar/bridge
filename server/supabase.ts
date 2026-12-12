@@ -52,7 +52,8 @@ function cleanUsername(input: string): string {
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 20);
-  return base || `player_${Math.random().toString(36).slice(2, 8)}`;
+  if (base.length >= 3) return base;
+  return `${base || 'player'}_${Math.random().toString(36).slice(2, 6)}`.slice(0, 20);
 }
 
 function cleanDisplayName(input: string): string {
@@ -98,8 +99,13 @@ export async function ensureProfile(userId: string, email?: string, displayName?
       .select('*')
       .single();
     if (!error && data) return rowToProfile(data as ProfileRow);
-    if (error?.code === '23505') username = `${cleanUsername(name)}_${Math.floor(Math.random() * 900 + 100)}`;
-    else break;
+    if (error?.code === '23505') {
+      // A concurrent first login may have inserted this same id. Re-select
+      // before assuming the conflict is about the username.
+      const { data: raced } = await admin.from('profiles').select('*').eq('id', userId).maybeSingle();
+      if (raced) return rowToProfile(raced as ProfileRow);
+      username = `${cleanUsername(name).slice(0, 14)}_${Math.floor(Math.random() * 900 + 100)}`;
+    } else break;
   }
   return null;
 }
@@ -202,7 +208,7 @@ export async function updateProfile(
   if (!admin) return null;
   const update: Record<string, unknown> = {};
   if (patch.displayName) update.display_name = cleanDisplayName(patch.displayName);
-  if (patch.username) update.username = cleanUsername(patch.username);
+  if (patch.username) update.username = normalizeUsername(patch.username);
   if (patch.avatarSeed) update.avatar_seed = patch.avatarSeed.slice(0, 24);
   if (Object.keys(update).length === 0) return getProfile(userId);
   const { data, error } = await admin.from('profiles').update(update).eq('id', userId).select('*').single();
@@ -215,7 +221,15 @@ export async function leaderboard(period: 'all' | '30d' = 'all'): Promise<Leader
   let query = admin.from('profiles').select('*').order('rating', { ascending: false }).limit(100);
   if (period === '30d') {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    query = query.gte('updated_at', cutoff);
+    const { data: games } = await admin
+      .from('games')
+      .select('player_ids, played_at')
+      .gte('played_at', cutoff)
+      .order('played_at', { ascending: false })
+      .limit(10_000);
+    const ids = [...new Set((games ?? []).flatMap((row) => (row.player_ids as string[]) ?? []))];
+    if (ids.length === 0) return [];
+    query = admin.from('profiles').select('*').in('id', ids).order('rating', { ascending: false }).limit(100);
   }
   const { data } = await query;
   return (data ?? []).map((row, index) => {
@@ -229,6 +243,27 @@ export async function leaderboard(period: 'all' | '30d' = 'all'): Promise<Leader
       rank: index + 1
     };
   });
+}
+
+/** Rank of a player outside the top 100, using the same period filter. */
+export async function leaderboardRank(period: 'all' | '30d', rating: number): Promise<number> {
+  if (!admin) return 0;
+  let ids: string[] | null = null;
+  if (period === '30d') {
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: games } = await admin
+      .from('games')
+      .select('player_ids')
+      .gte('played_at', cutoff)
+      .order('played_at', { ascending: false })
+      .limit(10_000);
+    ids = [...new Set((games ?? []).flatMap((row) => (row.player_ids as string[]) ?? []))];
+    if (ids.length === 0) return 0;
+  }
+  let query = admin.from('profiles').select('id', { count: 'exact', head: true }).gt('rating', rating);
+  if (ids) query = query.in('id', ids);
+  const { count } = await query;
+  return (count ?? 0) + 1;
 }
 
 /** All registered players. Public by design: no friendship gate. */
@@ -252,27 +287,65 @@ export async function publicProfiles(): Promise<Profile[]> {
 
 export async function findProfileByUsername(username: string): Promise<Profile | null> {
   if (!admin) return null;
-  const { data } = await admin.from('profiles').select('*').eq('username', cleanUsername(username)).maybeSingle();
+  const { data } = await admin.from('profiles').select('*').eq('username', normalizeUsername(username)).maybeSingle();
   return data ? rowToProfile(data as ProfileRow) : null;
 }
+
+const eloQueues = new Map<string, Promise<void>>();
 
 export async function applyEloUpdates(
   updates: Array<{ id: string; delta: number; rated: boolean }>
 ): Promise<void> {
   if (!admin) return;
   for (const update of updates) {
-    const profile = await getProfile(update.id);
-    if (!profile) continue;
-    const rating = Math.max(100, profile.rating + update.delta);
-    await admin
-      .from('profiles')
-      .update({
-        rating,
-        games_rated: profile.gamesRated + (update.rated ? 1 : 0),
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', update.id);
+    const previous = eloQueues.get(update.id) ?? Promise.resolve();
+    const task = previous.then(async () => {
+      const profile = await getProfile(update.id);
+      if (!profile) throw new Error(`Missing profile ${update.id}`);
+      const rating = Math.max(100, profile.rating + update.delta);
+      const { error } = await admin!
+        .from('profiles')
+        .update({
+          rating,
+          games_rated: profile.gamesRated + (update.rated ? 1 : 0),
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', update.id);
+      if (error) throw new Error(error.message);
+    });
+    eloQueues.set(update.id, task.catch(() => {}));
+    await task;
   }
+}
+
+/**
+ * Record history and apply Elo in one transaction when the SQL helper exists.
+ * Falls back to the two-step path on deployments that have not run the latest
+ * schema yet. The game id makes the RPC idempotent.
+ */
+export async function applyRatedGame(input: {
+  gameId: string;
+  mode: ScoringMode;
+  scores: Record<Side, number>;
+  winner: Side | 'tie' | null;
+  playerIds: string[];
+  deltas: Record<string, number>;
+  updates: Array<{ id: string; delta: number; rated: boolean }>;
+}): Promise<boolean> {
+  if (!admin) return false;
+  const { error } = await admin.rpc('apply_rated_game', {
+    p_game_id: input.gameId,
+    p_mode: input.mode,
+    p_scores: input.scores,
+    p_winner: input.winner,
+    p_player_ids: input.playerIds,
+    p_deltas: input.deltas
+  });
+  if (!error) return true;
+  console.error('[ratings] apply_rated_game RPC unavailable, using fallback', error.message);
+  await applyEloUpdates(input.updates);
+  await recordGameHistory(input.gameId, input.mode, input.scores, input.winner, input.playerIds, input.deltas);
+  return false;
 }
 
 export async function recordGameHistory(
@@ -284,15 +357,18 @@ export async function recordGameHistory(
   ratingDeltas: Record<string, number>
 ): Promise<void> {
   if (!admin) return;
-  await admin.from('games').insert({
-    id: gameId,
-    mode,
-    scores,
-    winner,
-    player_ids: playerIds,
-    rating_deltas: ratingDeltas,
-    played_at: new Date().toISOString()
-  });
+  await admin.from('games').upsert(
+    {
+      id: gameId,
+      mode,
+      scores,
+      winner,
+      player_ids: playerIds,
+      rating_deltas: ratingDeltas,
+      played_at: new Date().toISOString()
+    },
+    { onConflict: 'id' }
+  );
 }
 
 export async function gameHistory(userId: string): Promise<GameHistoryEntry[]> {
@@ -340,6 +416,6 @@ export async function awardAchievements(userId: string, codes: string[]): Promis
 
 export async function usernameAvailable(username: string, userId: string): Promise<boolean> {
   if (!admin) return false;
-  const { data } = await admin.from('profiles').select('id').eq('username', cleanUsername(username)).maybeSingle();
+  const { data } = await admin.from('profiles').select('id').eq('username', normalizeUsername(username)).maybeSingle();
   return !data || data.id === userId;
 }

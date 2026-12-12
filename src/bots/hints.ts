@@ -2,7 +2,7 @@ import type { Card, PlayState, Seat, Suit } from '../engine/types';
 import { RANK_NAMES, SUIT_SYMBOLS } from '../engine/types';
 import { partnerOf, sideOf } from '../engine/cards';
 import { cardsPlayed, legalCards, trickWinner, trumpSuit } from '../engine/play';
-import { chooseCard, isBoss } from './play';
+import { isBoss, rankLegalCards } from './play';
 
 export interface CardHint {
   card: Card;
@@ -32,11 +32,17 @@ function describeLead(state: PlayState, seat: Seat, card: Card): { text: string;
   const hand = state.hands[seat];
   const boss = isBoss(card, seen, hand, trump);
   if (boss) {
-    return {
-      text: `Cash ${cardName(card)} — it is a sure winner.`,
-      pl: `Zagraj ${cardName(card)} — to pewny lew.`,
-      rule: 'lead-cash-winner'
-    };
+    return trump
+      ? {
+          text: `Cash ${cardName(card)} — it is the top remaining card in the suit.`,
+          pl: `Zagraj ${cardName(card)} — to najwyższa pozostała karta w kolorze.`,
+          rule: 'lead-cash-winner'
+        }
+      : {
+          text: `Cash ${cardName(card)} — it is a sure winner.`,
+          pl: `Zagraj ${cardName(card)} — to pewny lew.`,
+          rule: 'lead-cash-winner'
+        };
   }
   if (card.rank >= 10) {
     return {
@@ -96,27 +102,18 @@ function describeFollow(state: PlayState, seat: Seat, card: Card): { text: strin
 }
 
 /**
- * The coach's shortlist of cards for the seat on turn. It ranks legal cards
- * using the bot heuristic and adds a plain-language reason for each.
+ * The coach's shortlist of cards for the seat on turn. It ranks every legal
+ * card with the deterministic bot heuristic and adds a plain-language reason
+ * for each of the top three. Friendly hints use the club ranking so the
+ * shortlist does not reshuffle on every request.
  */
 export function hintCards(state: PlayState, seat: Seat, level: 'friendly' | 'club' | 'expert' = 'expert'): CardHint[] {
-  void level;
   if (state.status !== 'playing') return [];
   if (state.currentPlayer !== seat) return [];
   const legal = legalCards(state, seat);
   if (legal.length === 0) return [];
-  const seen = new Set<string>();
-  const picks: Card[] = [];
-  const best = chooseCard(state, seat, { level: 'expert' });
-  picks.push(best);
-  seen.add(`${best.suit}${best.rank}`);
-  for (const card of legal) {
-    if (picks.length >= 3) break;
-    if (seen.has(`${card.suit}${card.rank}`)) continue;
-    picks.push(card);
-    seen.add(`${card.suit}${card.rank}`);
-  }
-  return picks.map((card, index) => {
+  const ranked = rankLegalCards(state, seat, level === 'friendly' ? 'club' : level).slice(0, 3);
+  return ranked.map(({ card }, index) => {
     const info = state.currentTrick.length === 0 ? describeLead(state, seat, card) : describeFollow(state, seat, card);
     return {
       card,
@@ -124,7 +121,7 @@ export function hintCards(state: PlayState, seat: Seat, level: 'friendly' | 'clu
       explanation: info.text,
       explanationPl: info.pl,
       rule: info.rule,
-      confidence: index === 0 ? 0.9 : 0.6
+      confidence: index === 0 ? 0.9 : index === 1 ? 0.7 : 0.5
     };
   });
 }

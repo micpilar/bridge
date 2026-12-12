@@ -29,7 +29,20 @@ export async function currentSession(): Promise<Session | null> {
 export async function signIn(identifier: string, password: string): Promise<{ error?: string }> {
   if (!client) return { error: 'Accounts are not configured on this server.' };
   const value = identifier.trim();
-  const email = looksLikeEmail(value) ? value : syntheticEmailForUsername(value);
+  let email = looksLikeEmail(value) ? value : syntheticEmailForUsername(value);
+  if (!looksLikeEmail(value)) {
+    // The stored handle is authoritative. Resolve it server-side so an old
+    // or differently-cased login input cannot derive the wrong synthetic email.
+    try {
+      const response = await fetch(`/api/login-email?username=${encodeURIComponent(value)}`);
+      if (response.ok) {
+        const data = (await response.json()) as { email?: string };
+        if (data.email) email = data.email;
+      }
+    } catch {
+      // Fall back to the local derivation.
+    }
+  }
   const { error } = await client.auth.signInWithPassword({ email, password });
   return error ? { error: error.message } : {};
 }

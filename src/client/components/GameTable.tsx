@@ -40,6 +40,7 @@ import {
   sideLabel,
   sortCards,
   strainLabel,
+  viewerIsHost,
   vulnerabilityLabel
 } from '../lib';
 import { Avatar } from './Avatar';
@@ -341,7 +342,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const play = board?.play ?? null;
   const spectator = room.yourSeat === 'spectator';
   const viewerSeat: Seat = room.yourSeat && room.yourSeat !== 'spectator' ? room.yourSeat : 'S';
-  const isHost = room.hostKey === room.selfKey;
+  const isHost = viewerIsHost(room);
   const auctionState = useMemo(
     () => (board ? { dealer: board.dealer, vulnerability: board.vulnerability, calls: board.auction } : null),
     [board?.dealer, board?.vulnerability, board?.auction]
@@ -398,7 +399,6 @@ export function GameTable({ room }: { room: RoomView }) {
     : play?.currentTrick ?? [];
   const collectPhase = activeReveal?.phase === 'collect';
   const displayIsLast = showLastTrick;
-  const wjWasFallback = hint?.suggestions.some((suggestion) => suggestion.rule === 'natural-fallback');
 
   const onlinePlayers = storePlayers.filter((player) => player.online && player.id !== profile?.id && player.inRoom !== room.code);
   const readySeats = new Set(room.readySeats ?? []);
@@ -591,7 +591,7 @@ export function GameTable({ room }: { room: RoomView }) {
     const isLegal = play?.legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
     if (!isLegal) return;
     playLock.current = true;
-    const ok = await playCard(card, asDummy);
+    const ok = await playCard(card);
     if (ok) setHint(null);
     else playLock.current = false;
   };
@@ -639,7 +639,10 @@ export function GameTable({ room }: { room: RoomView }) {
           <button
             type="button"
             className="icon-btn shrink-0"
-            onClick={() => navigate('/')}
+            onClick={() => {
+              leaveRoom();
+              navigate('/');
+            }}
             title={t('Back to the lobby', 'Wróć do poczekalni')}
           >
             <ArrowLeft size={17} />
@@ -658,7 +661,7 @@ export function GameTable({ room }: { room: RoomView }) {
               <span>·</span>
               <span>{t('Dealer', 'Rozdający')} {board.dealer}</span>
               <span>·</span>
-              <span className="vuln {board.vulnerability}">{t('Vulnerability', 'Założenia')}: {vulnerabilityLabel(board.vulnerability, lang)}</span>
+              <span className={cn('vuln', board.vulnerability)}>{t('Vulnerability', 'Założenia')}: {vulnerabilityLabel(board.vulnerability, lang)}</span>
               <span>·</span>
               <span>{game.scores.NS} : {game.scores.EW}</span>
             </div>
@@ -678,9 +681,9 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       </div>
 
-      {(room.auctionDeadline || room.playDeadline) && board.status !== 'scored' && (
+      {(room.auctionDeadline || room.playDeadline || room.claimDeadline) && board.status !== 'scored' && (
         <div className="mb-2 px-1">
-          <CountdownLine deadline={room.auctionDeadline ?? room.playDeadline} />
+          <CountdownLine deadline={room.auctionDeadline ?? room.playDeadline ?? room.claimDeadline} />
         </div>
       )}
 
@@ -982,7 +985,7 @@ export function GameTable({ room }: { room: RoomView }) {
             {play ? (
               <>
                 <span>{t('Tricks', 'Lewy')}: {sideLabel('NS', lang)} {play.tricksWon.NS} · {sideLabel('EW', lang)} {play.tricksWon.EW}</span>
-                <span>{t('Trick', 'Lewa')} {play.tricks.length + 1}/13</span>
+                <span>{t('Trick', 'Lewa')} {Math.min(13, play.tricks.length + 1)}/13</span>
               </>
             ) : (
               <span>{t('Table', 'Stół')} {SEATS.join(' · ')}</span>
@@ -1223,7 +1226,6 @@ export function GameTable({ room }: { room: RoomView }) {
               <div className="mb-1.5 flex items-center gap-1.5">
                 <Lightbulb size={13} className="text-[var(--gold)]" />
                 <span className="text-[0.7rem] font-extrabold">{t('WJ coach suggests', 'Trener WJ proponuje')}</span>
-                {wjWasFallback && <span className="chip !py-0 !text-[0.54rem]">{t('natural fallback', 'naturalna odzywka')}</span>}
               </div>
               <div className="space-y-1.5">
                 {hint.suggestions.slice(0, 4).map((suggestion, index) => (

@@ -21,7 +21,7 @@ import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
 import { ChatPanel } from './ChatPanel';
-import { cn, botLevelLabel, makeShareLink, scoringLabel } from '../lib';
+import { cn, botLevelLabel, makeShareLink, scoringLabel, viewerIsHost } from '../lib';
 
 function SeatBubble({
   seat,
@@ -42,9 +42,9 @@ function SeatBubble({
     <div className="flex w-24 flex-col items-center gap-1 text-center">
       <div className="relative">
         {config.kind === 'empty' ? (
-          <button type="button" onClick={onTake} className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-[rgba(244,255,249,0.35)] bg-[rgba(4,26,21,0.3)] text-[rgba(244,255,249,0.6)]" aria-label={t('Open seat', 'Wolne miejsce')}>
+          <div className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-[rgba(244,255,249,0.35)] bg-[rgba(4,26,21,0.3)] text-[rgba(244,255,249,0.6)]" aria-label={t('Empty seat', 'Puste miejsce')}>
             <DoorOpen size={17} />
-          </button>
+          </div>
         ) : config.kind === 'bot' ? (
           <Avatar name={config.name ?? 'Bot'} seed={seat} bot size="md" className="h-12 w-12 ring-2 ring-[rgba(244,255,249,0.22)]" />
         ) : occupied ? (
@@ -160,7 +160,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
   const notify = useApp((state) => state.notify);
   const { t, lang } = useLang();
   const [starting, setStarting] = useState(false);
-  const isHost = room.hostKey === room.selfKey;
+  const isHost = viewerIsHost(room);
   const hostSeat = SEATS.find((seat) => room.seats[seat].isHost) ?? 'N';
   const seatedCount = SEATS.filter((seat) => Boolean(room.seats[seat].name)).length;
   const humanOpen = SEATS.some((seat) => room.seats[seat].kind === 'human' && !room.seats[seat].name);

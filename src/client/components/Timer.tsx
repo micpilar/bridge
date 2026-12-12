@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export function useNow(interval = 1000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -9,18 +9,19 @@ export function useNow(interval = 1000): number {
   return now;
 }
 
-export function useCountdown(deadline: number | null): { seconds: number; progress: number } {
+export function useCountdown(deadline: number | null, totalMs?: number): { seconds: number; progress: number } {
   const now = useNow(500);
+  const initial = useMemo(() => (deadline ? Math.max(1_000, deadline - Date.now()) : 45_000), [deadline]);
   if (!deadline) return { seconds: 0, progress: 0 };
   const remaining = Math.max(0, deadline - now);
   return {
     seconds: Math.ceil(remaining / 1000),
-    progress: Math.max(0, Math.min(1, remaining / 45_000))
+    progress: Math.max(0, Math.min(1, remaining / (totalMs ?? initial)))
   };
 }
 
-export function CountdownLine({ deadline }: { deadline: number | null }) {
-  const { seconds, progress } = useCountdown(deadline);
+export function CountdownLine({ deadline, totalMs }: { deadline: number | null; totalMs?: number }) {
+  const { seconds, progress } = useCountdown(deadline, totalMs);
   if (!deadline) return null;
   return (
     <div className="flex items-center gap-2">

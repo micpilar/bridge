@@ -55,16 +55,15 @@ function currentWinner(state: PlayState): { seat: Seat; card: Card } | null {
 }
 
 function isBoss(card: Card, seen: Card[], hand: Card[], trump: Suit | null): boolean {
-  if (trump && card.suit === trump) {
-    const trumps = [...seen, ...hand].filter((c) => c.suit === trump);
-    return trumps.every((c) => c.rank <= card.rank);
+  // A card is not boss if the same hand still holds a higher card in the suit.
+  // Cards already played (seen) do not disqualify it — they are gone.
+  if (hand.some((c) => c.suit === card.suit && c.rank > card.rank)) return false;
+  if (trump && card.suit !== trump && card.rank === 14) {
+    // A side-suit ace can still be ruffed. Treat it as a sure boss only once
+    // every trump has already appeared.
+    return seen.filter((c) => c.suit === trump).length >= 13;
   }
-  if (trump && card.suit !== trump) {
-    // A side-suit ace is boss only if nobody can ruff; approximate by rank.
-    if (card.rank === 14) return true;
-  }
-  const higher = [...seen, ...hand].filter((c) => c.suit === card.suit && c.rank > card.rank);
-  return higher.length === 0;
+  return true;
 }
 
 function auctionSuitHint(state: PlayState): Suit | null {
@@ -291,33 +290,48 @@ function chooseExpert(state: PlayState, seat: Seat, rng: Rng): Card {
   if (legal.length === 1) return legal[0]!;
   if (state.tricks.length < 3) return chooseHeuristic(state, seat, 'expert');
   const samples = 24;
+  const worlds: Array<Record<Seat, Card[]>> = [];
+  for (let i = 0; i < samples; i++) {
+    const hands = sampleHiddenHands(state, seat, rng);
+    if (!hands) return chooseHeuristic(state, seat, 'expert');
+    worlds.push(hands);
+  }
   let best = legal[0]!;
   let bestValue = -Infinity;
   for (const card of legal) {
     let total = 0;
-    let valid = 0;
-    for (let i = 0; i < samples; i++) {
-      const hands = sampleHiddenHands(state, seat, rng);
-      if (!hands) {
-        return chooseHeuristic(state, seat, 'expert');
-      }
+    for (const hands of worlds) {
       const sampled: PlayState = { ...state, hands };
       let current = applyCard(sampled, seat, card);
       if (current.status !== 'playing') {
         total += current.tricksWon[sideOf(seat)];
-        valid++;
         continue;
       }
       total += playout(current, seat, 1, rng);
-      valid++;
     }
-    const value = valid ? total / valid : -Infinity;
+    const value = total / worlds.length;
     if (value > bestValue) {
       bestValue = value;
       best = card;
     }
   }
   return best;
+}
+
+/** Rank every legal card with the same heuristic the bots use. */
+export function rankLegalCards(
+  state: PlayState,
+  seat: Seat,
+  level: BotLevel = 'club'
+): Array<{ card: Card; score: number }> {
+  const cards = legalCards(state, seat);
+  const leader = state.currentTrick.length === 0;
+  return cards
+    .map((card) => ({
+      card,
+      score: leader ? leadScore(state, seat, card, level) : followScore(state, seat, card, level)
+    }))
+    .sort((a, b) => b.score - a.score || a.card.rank - b.card.rank);
 }
 
 export interface BotPlayOptions {

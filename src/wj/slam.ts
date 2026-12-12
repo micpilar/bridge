@@ -91,6 +91,9 @@ export function blackwoodResponseSuggestions(analysis: Analysis): BidSuggestion[
   const values = a + (trumpKing ? 1 : 0);
   const queen = trump ? analysis.hand.some((card) => card.suit === trump && card.rank === 12) : false;
   const sk = sideKings(analysis.hand, trump);
+  if (values === 5) {
+    return [make(bid(5, 'NT'), 5, 'blackwood-5', '5NT — Blackwood response: all five values (four aces and the trump king).', '5BA — odpowiedź Blackwooda: wszystkie pięć wartości (cztery asy i król atu).', true, 0.95)];
+  }
   if (values === 0 || values === 3) {
     return [make(bid(5, 'C'), 5, 'blackwood-0-3', '5♣ — Blackwood response: 0 or 3 of the five values (four aces plus the trump king).', '5♣ — odpowiedź Blackwooda: 0 lub 3 wartości z pięciu (cztery asy plus król atu).', true, 0.95)];
   }
@@ -112,41 +115,85 @@ export function blackwoodResponseSuggestions(analysis: Analysis): BidSuggestion[
   return [make(bid(6, 'D'), 5, 'blackwood-2-Q-3', '6♦ — Blackwood response: 2 of the five values, trump queen and 3 side kings.', '6♦ — odpowiedź Blackwooda: 2 wartości z pięciu, dama atu i trzy boczne króle.', true, 0.95)];
 }
 
-/** The asker's continuation after a 4♦/4♥ Gerber response. */
-export function kingAskSuggestions(analysis: Analysis): BidSuggestion[] | null {
+const GERBER_STEPS = ['D', 'H', 'S', 'NT', 'C', 'D', 'H', 'S'] as const;
+type GerberStrain = (typeof GERBER_STEPS)[number];
+
+interface GerberResponseInfo {
+  response: { level: number; strain: GerberStrain };
+  ask: { level: number; strain: GerberStrain } | null;
+}
+
+/** The partner's Gerber response and the next-step king ask, if any. */
+function gerberResponseInfo(analysis: Analysis): GerberResponseInfo | null {
   const last = ourLastBid(analysis);
-  if (!last || last.seat !== analysis.partner || last.call.level !== 4) return null;
-  if (last.call.strain !== 'D' && last.call.strain !== 'H') return null;
-  const prior = previousOurBid(analysis, last.index);
-  if (!prior || prior.seat !== analysis.seat) return null;
-  if (prior.call.strain !== 'C' || prior.call.level !== 4) return null;
-  const ask = last.call.strain === 'D' ? bid(4, 'H') : bid(4, 'S');
+  if (!last || last.seat !== analysis.partner) return null;
+  if (last.call.level < 4 || last.call.level > 5) return null;
+  if (!GERBER_STEPS.includes(last.call.strain as GerberStrain)) return null;
+  const gerber = previousOurBid(analysis, last.index);
+  if (!gerber || gerber.seat !== analysis.seat) return null;
+  if (gerber.call.strain !== 'C' || gerber.call.level !== 4) return null;
+  const index = GERBER_STEPS.indexOf(last.call.strain as GerberStrain);
+  const next = index >= 0 ? GERBER_STEPS[index + 1] : undefined;
+  if (!next) return null;
+  // 5♦ already shows 2 aces and 3 kings; there is nothing left to ask.
+  if (last.call.level === 5 && last.call.strain === 'D') return null;
+  // The steps wrap from 4NT to 5♣, not back to an illegal 4♣.
+  const askLevel = last.call.strain === 'NT' ? last.call.level + 1 : last.call.level;
+  return {
+    response: { level: last.call.level, strain: last.call.strain as GerberStrain },
+    ask: { level: askLevel, strain: next }
+  };
+}
+
+/** The asker's continuation after any Gerber ace response. */
+export function kingAskSuggestions(analysis: Analysis): BidSuggestion[] | null {
+  const info = gerberResponseInfo(analysis);
+  if (!info || !info.ask) return null;
+  const ask = bid(info.ask.level, info.ask.strain);
   return [make(ask, 8, 'gerber-king-ask', `${ask.level}${ask.strain} — Gerber king ask: the next step at the same level asks for kings. (Alert)`, `${ask.level}${ask.strain} — pytanie o króle Gerbera: kolejny szczebel na tym samym poziomie pyta o króle. (Alert)`, true, 0.8)];
 }
 
 export function isGerberKingAsk(analysis: Analysis): boolean {
   const last = ourLastBid(analysis);
-  if (!last || last.seat !== analysis.partner || last.call.level !== 4) return false;
-  if (last.call.strain !== 'H' && last.call.strain !== 'S') return false;
-  const prior = previousOurBid(analysis, last.index);
-  if (!prior || prior.seat !== analysis.seat) return false;
-  if (prior.call.level !== 4) return false;
-  if (prior.call.strain !== 'D' && prior.call.strain !== 'H') return false;
-  const ask = previousOurBid(analysis, prior.index);
-  return !!ask && ask.seat === analysis.partner && ask.call.strain === 'C' && ask.call.level === 4;
+  if (!last || last.seat !== analysis.partner) return false;
+  const response = previousOurBid(analysis, last.index);
+  if (!response || response.seat !== analysis.seat) return false;
+  const gerber = previousOurBid(analysis, response.index);
+  if (!gerber || gerber.seat !== analysis.partner) return false;
+  if (gerber.call.strain !== 'C' || gerber.call.level !== 4) return false;
+  if (response.call.level < 4 || response.call.level > 5) return false;
+  if (!GERBER_STEPS.includes(response.call.strain as GerberStrain)) return false;
+  if (response.call.level === 5 && response.call.strain === 'D') return false;
+  const index = GERBER_STEPS.indexOf(response.call.strain as GerberStrain);
+  const next = GERBER_STEPS[index + 1];
+  const askLevel = response.call.strain === 'NT' ? response.call.level + 1 : response.call.level;
+  return !!next && last.call.strain === next && last.call.level === askLevel;
+}
+
+function stepsAbove(start: { level: number; strain: GerberStrain }, count: number): { level: number; strain: GerberStrain }[] {
+  const steps: { level: number; strain: GerberStrain }[] = [];
+  let level = start.level;
+  let index = GERBER_STEPS.indexOf(start.strain);
+  while (steps.length < count) {
+    index += 1;
+    if (index >= GERBER_STEPS.length) {
+      index = 0;
+      level += 1;
+    }
+    steps.push({ level, strain: GERBER_STEPS[index]! });
+  }
+  return steps;
 }
 
 export function gerberKingResponseSuggestions(analysis: Analysis): BidSuggestion[] {
-  const k = kings(analysis.hand);
-  const answers: { level: number; strain: 'NT' | 'C' | 'D' | 'H' | 'S' }[] = [
-    { level: 4, strain: 'NT' },
-    { level: 5, strain: 'C' },
-    { level: 5, strain: 'D' },
-    { level: 5, strain: 'H' },
-    { level: 5, strain: 'S' }
-  ];
-  const answer = answers[Math.min(k, 4)]!;
-  return [make(bid(answer.level, answer.strain), 5, `gerber-kings-${k}`, `${answer.level}${answer.strain} — Gerber king response: ${Math.min(k, 4)} king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź na pytanie o króle: ${k === 1 ? '1 król' : k >= 2 && k <= 4 ? `${Math.min(k, 4)} króle` : '0 króli'}.`, true, 0.95)];
+  const last = ourLastBid(analysis);
+  const k = Math.min(kings(analysis.hand), 4);
+  const ask = last && last.seat === analysis.partner ? last.call : null;
+  const answers = ask && GERBER_STEPS.includes(ask.strain as GerberStrain)
+    ? stepsAbove({ level: ask.level, strain: ask.strain as GerberStrain }, 5)
+    : stepsAbove({ level: 4, strain: 'H' }, 5);
+  const answer = answers[k]!;
+  return [make(bid(answer.level, answer.strain), 5, `gerber-kings-${k}`, `${answer.level}${answer.strain} — Gerber king response: ${k} king${k === 1 ? '' : 's'}.`, `${answer.level}${answer.strain} — odpowiedź na pytanie o króle: ${k === 1 ? '1 król' : k >= 2 && k <= 4 ? `${k} króle` : '0 króli'}.`, true, 0.95)];
 }
 
 /** The asker's continuation after a 5♣/5♦ Blackwood response. */
@@ -190,8 +237,8 @@ export function blackwoodKingResponse(analysis: Analysis): BidSuggestion[] {
 
 export function slamResponseSuggestions(ctx: BidContext, analysis: Analysis): BidSuggestion[] | null {
   if (isGerberAsk(analysis)) return gerberResponseSuggestions(analysis);
-  if (isBlackwoodAsk(analysis)) return blackwoodResponseSuggestions(analysis);
   if (isGerberKingAsk(analysis)) return gerberKingResponseSuggestions(analysis);
+  if (isBlackwoodAsk(analysis)) return blackwoodResponseSuggestions(analysis);
   if (isHoytAsk(analysis)) return blackwoodKingResponse(analysis);
   return null;
 }

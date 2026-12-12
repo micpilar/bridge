@@ -164,7 +164,7 @@ export function SettingsPage() {
           <div className="space-y-2 text-[0.76rem] leading-relaxed muted">
             <p>
               {t(
-                'Bridge is a mobile-first contract bridge table built around the WJ Mini system. The bidding engine implements the supplied mini chart in full and falls back to natural bridge when a competitive sequence is not defined.',
+                'Bridge is a mobile-first contract bridge table built around the WJ Mini system. The bidding engine implements the supplied mini chart; sequences the chart does not define are handled conservatively with the known descriptive calls and pass, not with an invented convention.',
                 'Bridge to stół brydżowy tworzony z myślą o telefonach, oparty na systemie WJ Mini. Silnik licytacji w pełni realizuje dostarczoną mini-tabelę i wraca do naturalnej licytacji, gdy sekwencja konkurencyjna nie jest opisana.'
               )}
             </p>

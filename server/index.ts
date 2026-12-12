@@ -12,6 +12,7 @@ import {
   gameHistory,
   getProfile,
   leaderboard,
+  leaderboardRank,
   registerUsernameAccount,
   supabaseConfigured as accountsEnabled,
   syncLoginUsername,
@@ -20,9 +21,22 @@ import {
   verifySupabaseToken,
   earnedAchievements
 } from './supabase';
-import { normalizeUsername, usernameProblem } from '../src/shared/account';
+import { normalizeUsername, usernameProblem, syntheticEmailForUsername } from '../src/shared/account';
+import {
+  auctionCallSchema,
+  chatSendSchema,
+  inviteSendSchema,
+  playCardSchema,
+  playClaimRespondSchema,
+  playClaimSchema,
+  roomConfigureSchema,
+  roomCreateSchema,
+  roomJoinSchema,
+  roomSeatSchema
+} from './validation';
 import type {
   ClientToServerEvents,
+  LeaderboardEntry,
   ServerToClientEvents,
   SocketData,
   Profile
@@ -103,12 +117,40 @@ app.get('/api/me', async (request, reply) => {
   return { profile: auth.profile };
 });
 
+app.get('/api/login-email', async (request, reply) => {
+  const query = request.query as { username?: unknown };
+  if (typeof query.username !== 'string' || !query.username.trim()) {
+    return reply.code(400).send({ error: 'Choose a username.' });
+  }
+  const profile = await findProfileByUsername(query.username);
+  if (!profile) return reply.code(404).send({ error: 'Player not found.' });
+  return { email: syntheticEmailForUsername(profile.username) };
+});
+
 app.patch('/api/me', async (request, reply) => {
   const auth = await authFromRequest(request);
   if (!auth) return reply.code(401).send({ error: 'Not signed in.' });
-  const body = (request.body ?? {}) as { displayName?: string; username?: string; avatarSeed?: string };
+  const raw = request.body;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return reply.code(400).send({ error: 'Invalid profile update.' });
+  }
+  const body = raw as Record<string, unknown>;
+  for (const field of ['displayName', 'username', 'avatarSeed'] as const) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      return reply.code(400).send({ error: 'Invalid profile update.' });
+    }
+  }
+  const displayName = body.displayName as string | undefined;
+  const usernameInput = body.username as string | undefined;
+  const avatarSeed = body.avatarSeed as string | undefined;
+  if (displayName !== undefined && (displayName.trim().length === 0 || displayName.trim().length > 28)) {
+    return reply.code(400).send({ error: 'Use a display name with 1–28 characters.' });
+  }
+  if (avatarSeed !== undefined && avatarSeed.length > 64) {
+    return reply.code(400).send({ error: 'Invalid avatar seed.' });
+  }
   const currentUsername = auth.profile?.username;
-  const nextUsername = body.username ? normalizeUsername(body.username) : null;
+  const nextUsername = usernameInput !== undefined && usernameInput.trim() ? normalizeUsername(usernameInput) : null;
   if (nextUsername && nextUsername !== currentUsername) {
     const problem = usernameProblem(nextUsername);
     if (problem) return reply.code(400).send({ error: problem });
@@ -117,26 +159,47 @@ app.patch('/api/me', async (request, reply) => {
     const available = await usernameAvailable(nextUsername, auth.accountId!);
     if (!available) return reply.code(409).send({ error: 'That username is already taken.' });
     if (nextUsername !== currentUsername) {
-      const syncError = await syncLoginUsername(auth.accountId!, nextUsername);
+      const syncError = await syncLoginWithRetry(auth.accountId!, nextUsername);
       if (syncError) return reply.code(400).send({ error: syncError });
     }
   }
-  const profile = await updateProfile(auth.accountId!, { ...body, username: nextUsername ?? undefined });
+  const profile = await updateProfile(auth.accountId!, { displayName, username: nextUsername ?? undefined, avatarSeed });
   if (!profile) {
     if (nextUsername && currentUsername && nextUsername !== currentUsername) {
-      await syncLoginUsername(auth.accountId!, currentUsername);
+      const rollback = await syncLoginWithRetry(auth.accountId!, currentUsername);
+      if (rollback) console.error('[profile] username rollback failed', auth.accountId, rollback);
     }
     return reply.code(400).send({ error: 'Could not update the profile.' });
   }
+  roomManager?.invalidateProfileCache();
   return { profile };
 });
+
+async function syncLoginWithRetry(accountId: string, username: string): Promise<string | null> {
+  let last: string | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    last = await syncLoginUsername(accountId, username);
+    if (!last) return null;
+    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+  }
+  console.error('[profile] login email sync failed', accountId, username, last);
+  return last;
+}
 
 app.get('/api/leaderboard', async (request) => {
   const query = request.query as { period?: string };
   const auth = await authFromRequest(request);
   const period = query.period === '30d' ? '30d' : 'all';
   const entries = await leaderboard(period);
-  return { entries, me: auth?.profile ?? null };
+  let me: LeaderboardEntry | null = null;
+  if (auth?.profile) {
+    me = entries.find((entry) => entry.id === auth.profile!.id) ?? null;
+    if (!me) {
+      const rank = await leaderboardRank(period, auth.profile.rating);
+      me = { ...auth.profile, rank };
+    }
+  }
+  return { entries, me };
 });
 
 app.get('/api/players', async () => ({
@@ -180,6 +243,27 @@ if (existsSync(join(process.cwd(), 'dist/client'))) {
 
 let roomManager: RoomManager | null = null;
 
+function logSocketError(event: string, error: unknown): void {
+  console.error(`[socket:${event}]`, error);
+}
+
+function safeNoAck(event: string, action: () => void): void {
+  try {
+    action();
+  } catch (error) {
+    logSocketError(event, error);
+  }
+}
+
+function safeAck<T>(event: string, callback: ((result: T) => void) | undefined, fallback: T, action: () => T): void {
+  try {
+    callback?.(action());
+  } catch (error) {
+    logSocketError(event, error);
+    callback?.(fallback);
+  }
+}
+
 const io = new SocketServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(app.server, {
   cors: { origin: true, credentials: false },
   maxHttpBufferSize: 256 * 1024,
@@ -187,23 +271,29 @@ const io = new SocketServer<ClientToServerEvents, ServerToClientEvents, Record<s
 });
 
 io.use(async (socket, next) => {
-  const auth = (socket.handshake.auth ?? {}) as { token?: string; guestKey?: string; displayName?: string };
-  const guestKeyRaw = (auth.guestKey ?? '').trim();
+  const auth = (socket.handshake.auth ?? {}) as Record<string, unknown>;
+  const token = typeof auth.token === 'string' ? auth.token : undefined;
+  const guestKeyRaw = typeof auth.guestKey === 'string' ? auth.guestKey.trim() : '';
   const guestKey = /^[A-Za-z0-9_-]{8,64}$/.test(guestKeyRaw)
     ? guestKeyRaw
     : `guest_${Math.random().toString(36).slice(2, 14)}${Date.now().toString(36)}`;
-  let displayName = (auth.displayName ?? '').trim().replace(/\s+/g, ' ').slice(0, 28) || 'Guest';
+  const displayNameRaw = typeof auth.displayName === 'string' ? auth.displayName : '';
+  let displayName = displayNameRaw.trim().replace(/\s+/g, ' ').slice(0, 28) || 'Guest';
   let accountId: string | undefined;
   let profile: Profile | undefined;
-  if (auth.token) {
-    const user = await verifySupabaseToken(auth.token);
-    if (user) {
-      const ensured = await ensureProfile(user.id, user.email, user.displayName);
-      if (ensured) {
-        profile = ensured;
-        accountId = user.id;
-        displayName = ensured.displayName;
+  if (token) {
+    try {
+      const user = await verifySupabaseToken(token);
+      if (user) {
+        const ensured = await ensureProfile(user.id, user.email, user.displayName);
+        if (ensured) {
+          profile = ensured;
+          accountId = user.id;
+          displayName = ensured.displayName;
+        }
       }
+    } catch (error) {
+      console.error('[socket:auth]', error);
     }
   }
   socket.data.playerKey = accountId ?? guestKey;
@@ -216,95 +306,181 @@ io.use(async (socket, next) => {
 roomManager = new RoomManager(io);
 
 io.on('connection', (socket) => {
-  roomManager!.registerPresence(socket);
-  socket.emit('room:list', roomManager!.listPublicRooms());
+  safeNoAck('connection', () => {
+    roomManager!.registerPresence(socket);
+    socket.emit('room:list', roomManager!.listPublicRooms());
+  });
 
   socket.on('lobby:list', (callback) => {
-    callback(roomManager!.listPublicRooms());
+    safeAck('lobby:list', callback, [], () => roomManager!.listPublicRooms());
   });
 
   socket.on('room:create', (payload, callback) => {
-    const result = roomManager!.createRoom(socket, payload);
-    if (result.ok) callback(result);
-    else callback(result);
+    const parsed = roomCreateSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid room settings.' });
+      return;
+    }
+    safeAck('room:create', callback, { ok: false, error: 'Could not create the room.' }, () =>
+      roomManager!.createRoom(socket, parsed.data)
+    );
   });
 
   socket.on('room:join', (payload, callback) => {
-    callback(roomManager!.joinRoom(socket, payload.code, Boolean(payload.spectator)));
+    const parsed = roomJoinSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid room code.' });
+      return;
+    }
+    safeAck('room:join', callback, { ok: false, error: 'Could not join the room.' }, () =>
+      roomManager!.joinRoom(socket, parsed.data.code, Boolean(parsed.data.spectator))
+    );
   });
 
   socket.on('room:leave', () => {
-    roomManager!.leaveRoom(socket);
+    safeNoAck('room:leave', () => roomManager!.leaveRoom(socket));
   });
 
   socket.on('room:seat', (payload, callback) => {
-    const result = roomManager!.seatRoom(socket, payload.seat);
-    callback?.(result);
+    const parsed = roomSeatSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid seat.' });
+      return;
+    }
+    safeAck('room:seat', callback, { ok: false, error: 'Could not take that seat.' }, () =>
+      roomManager!.seatRoom(socket, parsed.data.seat)
+    );
   });
 
   socket.on('room:configure', (payload, callback) => {
-    const result = roomManager!.configureSeat(socket, payload.seat, payload.kind, payload.level);
-    callback?.(result);
+    const parsed = roomConfigureSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid seat configuration.' });
+      return;
+    }
+    safeAck('room:configure', callback, { ok: false, error: 'Could not change that seat.' }, () =>
+      roomManager!.configureSeat(socket, parsed.data.seat, parsed.data.kind, parsed.data.level)
+    );
   });
 
   socket.on('room:start', (callback) => {
-    const room = roomManager!.roomForSocket(socket);
-    const result = room
-      ? roomManager!.startRoom(room, socket)
-      : { ok: false, error: 'Not in a room.' };
-    callback?.(result);
+    safeAck('room:start', callback, { ok: false, error: 'Could not start the match.' }, () => {
+      const room = roomManager!.roomForSocket(socket);
+      return room
+        ? roomManager!.startRoom(room, socket)
+        : { ok: false, error: 'Not in a room.' };
+    });
   });
 
-  socket.on('room:rematch', () => {
-    roomManager!.rematch(socket);
+  socket.on('room:rematch', (callback) => {
+    safeAck('room:rematch', callback, { ok: false, error: 'Could not start the rematch.' }, () =>
+      roomManager!.rematch(socket)
+    );
   });
 
   socket.on('room:next', () => {
-    roomManager!.next(socket);
+    safeNoAck('room:next', () => roomManager!.next(socket));
   });
 
   socket.on('auction:call', (payload, callback) => {
-    callback?.(roomManager!.call(socket, payload.call));
+    const parsed = auctionCallSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid call.' });
+      return;
+    }
+    safeAck('auction:call', callback, { ok: false, error: 'Could not make that call.' }, () =>
+      roomManager!.call(socket, parsed.data.call)
+    );
   });
 
   socket.on('play:card', (payload, callback) => {
-    callback?.(roomManager!.playCard(socket, payload.card, Boolean(payload.asDummy)));
+    const parsed = playCardSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid card.' });
+      return;
+    }
+    safeAck('play:card', callback, { ok: false, error: 'Could not play that card.' }, () =>
+      roomManager!.playCard(socket, parsed.data.card)
+    );
   });
 
   socket.on('play:undo', (callback) => {
-    callback?.(roomManager!.undoPlay(socket));
+    safeAck('play:undo', callback, { ok: false, error: 'Could not undo that card.' }, () =>
+      roomManager!.undoPlay(socket)
+    );
   });
 
   socket.on('play:claim', (payload, callback) => {
-    callback?.(roomManager!.claim(socket, payload.tricks));
+    const parsed = playClaimSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid number of tricks.' });
+      return;
+    }
+    safeAck('play:claim', callback, { ok: false, error: 'Could not claim the tricks.' }, () =>
+      roomManager!.claim(socket, parsed.data.tricks)
+    );
   });
 
   socket.on('play:claim:respond', (payload, callback) => {
-    callback?.(roomManager!.respondToClaim(socket, Boolean(payload.accept)));
+    const parsed = playClaimRespondSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid claim response.' });
+      return;
+    }
+    safeAck('play:claim:respond', callback, { ok: false, error: 'Could not answer the claim.' }, () =>
+      roomManager!.respondToClaim(socket, parsed.data.accept)
+    );
   });
 
   socket.on('play:concede', () => {
-    roomManager!.concede(socket);
+    safeNoAck('play:concede', () => roomManager!.concede(socket));
   });
 
   socket.on('chat:send', (payload) => {
-    roomManager!.chat(socket, payload.text, Boolean(payload.emote));
+    const parsed = chatSendSchema.safeParse(payload);
+    if (!parsed.success) {
+      socket.emit('room:error', { code: 'bad_request', message: 'Invalid chat message.' });
+      return;
+    }
+    safeNoAck('chat:send', () => roomManager!.chat(socket, parsed.data.text, Boolean(parsed.data.emote)));
   });
 
   socket.on('hint:request', (callback) => {
-    callback(roomManager!.hint(socket));
+    try {
+      callback(roomManager!.hint(socket));
+    } catch (error) {
+      logSocketError('hint:request', error);
+      callback?.({ suggestions: [] });
+    }
   });
 
   socket.on('invite:send', (payload, callback) => {
-    callback?.(roomManager!.sendInvite(socket, payload.playerId, payload.code));
+    const parsed = inviteSendSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid invitation.' });
+      return;
+    }
+    safeAck('invite:send', callback, { ok: false, error: 'Could not send the invitation.' }, () =>
+      roomManager!.sendInvite(socket, parsed.data.playerId, parsed.data.code)
+    );
+  });
+
+  socket.on('profile:rename', (payload, callback) => {
+    if (typeof payload?.displayName !== 'string') {
+      callback?.({ ok: false, error: 'Invalid display name.' });
+      return;
+    }
+    safeAck('profile:rename', callback, { ok: false, error: 'Could not change the display name.' }, () =>
+      roomManager!.rename(socket, payload.displayName)
+    );
   });
 
   socket.on('presence:ping', () => {
-    roomManager!.registerPresence(socket);
+    safeNoAck('presence:ping', () => roomManager!.touchPresence(socket));
   });
 
   socket.on('disconnect', () => {
-    roomManager!.disconnect(socket);
+    safeNoAck('disconnect', () => roomManager!.disconnect(socket));
   });
 });
 

@@ -147,7 +147,8 @@ export function applyAuctionCall(
   match: MatchState,
   seat: Seat,
   call: Call,
-  meta: Pick<AuctionCall, 'alert' | 'explanation' | 'explanationPl'> = {}
+  meta: Pick<AuctionCall, 'alert' | 'explanation' | 'explanationPl'> = {},
+  rng: Rng = defaultRng()
 ): MatchState {
   const board = currentBoard(match);
   if (!board) throw new Error('No active board');
@@ -158,7 +159,7 @@ export function applyAuctionCall(
     return replaceBoard(match, updatedBoard);
   }
   if (isPassedOut(auction)) {
-    return handlePassedOut(match, updatedBoard);
+    return handlePassedOut(match, updatedBoard, rng);
   }
   const contract = getContract(auction);
   if (!contract) return replaceBoard(match, updatedBoard);
@@ -170,9 +171,8 @@ export function applyAuctionCall(
   });
 }
 
-function handlePassedOut(match: MatchState, board: BoardState): MatchState {
+function handlePassedOut(match: MatchState, board: BoardState, rng: Rng): MatchState {
   // A passed-out deal is not scored and the same dealer redeals.
-  const rng = defaultRng();
   const fresh = createBoard(board.index, board.deal.dealer, board.deal.vulnerability, rng);
   const boards = [...match.boards];
   boards[match.currentBoardIndex] = fresh;
@@ -272,8 +272,7 @@ function scoreCompletedBoard(match: MatchState, board: BoardState, _declarer: Se
         legs: match.legs,
         games: match.games,
         totals: match.scores,
-        gameCompleted: null,
-        finalDealGain: { NS: 0, EW: 0 }
+        gameCompleted: null
       },
       score,
       board.deal.vulnerability,
@@ -391,14 +390,6 @@ export function scoreBoardForDisplay(score: DealScore): string {
   return score.declarerScore > 0 ? `+${score.declarerScore}` : String(score.declarerScore);
 }
 
-export function isRatedMatch(match: MatchState): boolean {
-  return (
-    (match.mode === 'chicago' || match.mode === 'rubber') &&
-    match.status === 'finished' &&
-    match.boards.some((board) => board.status === 'scored')
-  );
-}
-
 export function contractOfBoard(board: BoardState): Contract | null {
   return board.play?.contract ?? null;
 }
@@ -435,40 +426,4 @@ export function sideScore(match: MatchState, side: Side): number {
 export function matchWinnerLabel(match: MatchState): string {
   if (match.winner === 'tie') return 'Tie';
   return match.winner ?? '—';
-}
-
-export function cloneMatch(match: MatchState): MatchState {
-  return {
-    ...match,
-    boards: match.boards.map((board) => ({
-      ...board,
-      deal: {
-        ...board.deal,
-        hands: {
-          N: [...board.deal.hands.N],
-          E: [...board.deal.hands.E],
-          S: [...board.deal.hands.S],
-          W: [...board.deal.hands.W]
-        }
-      },
-      auction: { ...board.auction, calls: [...board.auction.calls] },
-      play: board.play
-        ? {
-            ...board.play,
-            hands: {
-              N: [...board.play.hands.N],
-              E: [...board.play.hands.E],
-              S: [...board.play.hands.S],
-              W: [...board.play.hands.W]
-            },
-            currentTrick: [...board.play.currentTrick],
-            tricks: board.play.tricks.map((trick) => ({ ...trick, cards: [...trick.cards] })),
-            tricksWon: { ...board.play.tricksWon }
-          }
-        : null
-    })),
-    scores: { ...match.scores },
-    legs: { ...match.legs },
-    games: { ...match.games }
-  };
 }

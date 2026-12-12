@@ -72,18 +72,6 @@ export function canPlayCard(state: PlayState, seat: Seat, card: Card): boolean {
   return legalCards(state, seat).some((c) => c.suit === card.suit && c.rank === card.rank);
 }
 
-export function currentController(state: PlayState): Seat {
-  return state.currentPlayer === state.dummy ? state.declarer : state.currentPlayer;
-}
-
-export function controllerOfSeat(state: PlayState, seat: Seat): Seat {
-  return seat === state.dummy ? state.declarer : seat;
-}
-
-export function isDummyTurn(state: PlayState): boolean {
-  return state.currentPlayer === state.dummy;
-}
-
 export function applyPlay(state: PlayState, seat: Seat, card: Card): PlayState {
   if (state.status !== 'playing') throw new Error('Play is not active');
   if (state.currentPlayer !== seat) throw new Error('Not this seat’s turn');

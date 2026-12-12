@@ -47,7 +47,7 @@ export function ChatPanel({ room, className }: { room: RoomView; className?: str
               </div>
             );
           }
-          const isSelf = room.yourSeat === message.seat;
+          const isSelf = room.yourSeat !== 'spectator' && room.yourSeat === message.seat;
           return (
             <div key={message.id} className={cn('chat-bubble', isSelf && 'self')}>
               <div className="chat-meta">

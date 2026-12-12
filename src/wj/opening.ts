@@ -39,44 +39,61 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
     ];
   }
 
-  // Pre-empts with 6–11 HCP.
-  if (hcp >= 6 && hcp <= 11) {
-    // Gambling 3NT: a solid seven-card minor with no side ace or king.
-    if (analysis.features.solidMinor) {
-      return [
-        make(bid(3, 'NT'), 5, '3NT-gambling', `3NT — Gambling: a solid seven-card ${analysis.features.solidMinor === 'C' ? 'club' : 'diamond'} suit with no side ace or king.`, `3BA — Gambling: solidny siedmiokartowy kolor ${analysis.features.solidMinor === 'C' ? 'treflowy' : 'karowy'} bez bocznego asa lub króla.`, false, 0.95)
-      ];
-    }
+  // Pre-empts with 6–11 HCP, plus four-level openings, whose chart rule is
+  // shape and top honours rather than an HCP range.
+  if (hcp >= 6) {
     const major = longestMajor(hand);
     const minor: { suit: Suit; length: number } = shape.D >= shape.C ? { suit: 'D', length: shape.D } : { suit: 'C', length: shape.C };
     const sixCard = major && major.length === 6 ? major : minor.length === 6 ? minor : null;
     const sevenCard = maxLength >= 7 ? (major && major.length >= 7 ? major : minor.length >= 7 ? minor : null) : null;
 
-    if (sevenCard) {
+    if (sevenCard && hasTwoTopHonors(hand, sevenCard.suit)) {
+      // A solid minor at 6–11 is still Gambling 3NT rather than a four-level
+      // pre-empt.
+      if (hcp <= 11 && analysis.features.solidMinor) {
+        return [
+          make(bid(3, 'NT'), 5, '3NT-gambling', `3NT — Gambling: a solid seven-card ${analysis.features.solidMinor === 'C' ? 'club' : 'diamond'} suit with no side ace or king.`, `3BA — Gambling: solidny siedmiokartowy kolor ${analysis.features.solidMinor === 'C' ? 'treflowy' : 'karowy'} bez bocznego asa lub króla.`, false, 0.95)
+        ];
+      }
       const suit = sevenCard.suit;
-      // Four-level pre-empts promise about eight tricks and two top honours.
-      if (hasTwoTopHonors(hand, suit) && hcp >= 8 && hcp <= 13) {
+      suggestions.push(
+        make(bid(4, suit), 5, '4M-4m-preempt', `4${suit} — pre-empt: at least seven ${suit === 'S' ? 'spades' : suit === 'H' ? 'hearts' : suit === 'D' ? 'diamonds' : 'clubs'} with two top honours, about eight tricks.`, `4${suit} — blok: co najmniej siedem kart w kolorze, dwie starsze figury, około ośmiu lew.`, false, 0.9)
+      );
+      if (hcp <= 11) {
         suggestions.push(
-          make(bid(4, suit), 5, '4M-4m-preempt', `4${suit} — pre-empt: at least seven ${suit === 'S' ? 'spades' : suit === 'H' ? 'hearts' : suit === 'D' ? 'diamonds' : 'clubs'} with two top honours, about eight tricks.`, `4${suit} — blok: co najmniej siedem kart w kolorze, dwie starsze figury, około ośmiu lew.`, false, 0.9)
+          make(bid(3, suit), 10, '3-level-preempt', `3${suit} — pre-empt: 6–10 HCP and a seven-card suit.`, `3${suit} — blok: 6–10 PC i siedmiokartowy kolor.`, false, 0.9)
         );
       }
-      suggestions.push(
-        make(bid(3, suit), 10, '3-level-preempt', `3${suit} — pre-empt: 6–10 HCP and a seven-card suit.`, `3${suit} — blok: 6–10 PC i siedmiokartowy kolor.`, false, 0.9)
-      );
       return suggestions;
     }
 
-    if (sixCard && sixCard.suit !== 'C') {
-      const suit = sixCard.suit;
-      // WJ Mini has weak twos only in diamonds, hearts and spades. 2♣ is
-      // reserved for the strong Acol opening, so a six-card club suit passes.
-      const deniedMajor: Suit | null = suit === 'D' ? null : suit === 'H' ? 'S' : 'H';
-      const hasFourInDenied = deniedMajor ? suitLength(hand, deniedMajor) >= 4 : shape.S >= 4 || shape.H >= 4;
-      const isMajorSuit = suit === 'H' || suit === 'S';
-      if (hcp >= 7 && !hasFourInDenied && (!isMajorSuit || hcp <= 11)) {
+    if (hcp <= 11) {
+      // Gambling 3NT: a solid seven-card minor with no side ace or king.
+      if (analysis.features.solidMinor) {
+        return [
+          make(bid(3, 'NT'), 5, '3NT-gambling', `3NT — Gambling: a solid seven-card ${analysis.features.solidMinor === 'C' ? 'club' : 'diamond'} suit with no side ace or king.`, `3BA — Gambling: solidny siedmiokartowy kolor ${analysis.features.solidMinor === 'C' ? 'treflowy' : 'karowy'} bez bocznego asa lub króla.`, false, 0.95)
+        ];
+      }
+
+      if (sevenCard) {
+        const suit = sevenCard.suit;
         suggestions.push(
-          make(bid(2, suit), 5, `2${suit}-weak`, `2${suit} — weak two: 7–10(11) HCP and a six-card suit${suit === 'D' ? ', denying a four-card major' : suit === 'H' ? ', denying four spades' : ', denying four hearts'}.`, `2${suit} — słabe dwa: 7–10(11) PC i sześciokartowy kolor${suit === 'D' ? ', bez czwórki starszej' : suit === 'H' ? ', bez czterech pików' : ', bez czterech kierów'}.`, false, 0.85)
+          make(bid(3, suit), 10, '3-level-preempt', `3${suit} — pre-empt: 6–10 HCP and a seven-card suit.`, `3${suit} — blok: 6–10 PC i siedmiokartowy kolor.`, false, 0.9)
         );
+        return suggestions;
+      }
+
+      if (sixCard && sixCard.suit !== 'C') {
+        const suit = sixCard.suit;
+        // WJ Mini has weak twos only in diamonds, hearts and spades. 2♣ is
+        // reserved for the strong Acol opening, so a six-card club suit passes.
+        const deniedMajor: Suit | null = suit === 'D' ? null : suit === 'H' ? 'S' : 'H';
+        const hasFourInDenied = deniedMajor ? suitLength(hand, deniedMajor) >= 4 : shape.S >= 4 || shape.H >= 4;
+        if (hcp >= 7 && !hasFourInDenied) {
+          suggestions.push(
+            make(bid(2, suit), 5, `2${suit}-weak`, `2${suit} — weak two: 7–10(11) HCP and a six-card suit${suit === 'D' ? ', denying a four-card major' : suit === 'H' ? ', denying four spades' : ', denying four hearts'}.`, `2${suit} — słabe dwa: 7–10(11) PC i sześciokartowy kolor${suit === 'D' ? ', bez czwórki starszej' : suit === 'H' ? ', bez czterech pików' : ', bez czterech kierów'}.`, false, 0.85)
+          );
+        }
       }
     }
   }

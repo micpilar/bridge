@@ -78,17 +78,14 @@ function respondTo1C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.D >= 5 && h >= 10) {
     return [make(bid(2, 'D'), 10, '1C-2D', '2♦ — 10+ HCP and at least five diamonds, forcing.', '2♦ — od 10 PC i co najmniej pięć kar, forsuje.', false, 0.9)];
   }
-  if (s.H >= 5 && h >= 12) {
-    return [make(bid(2, 'H'), 10, '1C-2H', '2♥ — 12+ HCP and at least five hearts, forcing to game.', '2♥ — od 12 PC i co najmniej pięć kierów, forsuje do końcówki.', false, 0.9)];
-  }
-  if (s.S >= 5 && h >= 12) {
-    return [make(bid(2, 'S'), 10, '1C-2S', '2♠ — 12+ HCP and at least five spades, forcing to game.', '2♠ — od 12 PC i co najmniej pięć pików, forsuje do końcówki.', false, 0.9)];
-  }
   if (h >= 11 && h <= 12 && analysis.features.balanced) {
     return [make(bid(2, 'NT'), 10, '1C-2NT', '2NT — 11–12 HCP, no four-card major, invitational to 3NT.', '2BA — 11–12 PC, bez czwórki starszej, inwit do 3BA.', false, 0.9)];
   }
   if (h >= 13 && h <= 16 && !analysis.features.hasVoid && !analysis.features.singleton) {
     return [make(bid(3, 'NT'), 10, '1C-3NT', '3NT — 13–16 HCP, no four-card major and no five-card minor, to play.', '3BA — 13–16 PC, bez czwórki starszej i pięciokartu młodszego, kontrakt.', false, 0.9)];
+  }
+  if (h >= 17 && analysis.features.balanced) {
+    return [make(bid(3, 'NT'), 10, '1C-3NT-strong', '3NT — 17+ HCP balanced, no four-card major and no five-card minor, to play.', '3BA — od 17 PC, skład zrównoważony, bez czwórki starszej i pięciokartu młodszego, kontrakt.', false, 0.9)];
   }
   return [make(bid(1, 'NT'), 10, '1C-1NT', '1NT — 7–10 HCP, no four-card major; may contain a five-card minor. Not forcing.', '1BA — 7–10 PC, bez czwórki starszej; może zawierać pięciokart młodszy. Nieforsująca.', false, 0.9)];
 }
@@ -113,6 +110,9 @@ function respondTo1D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   }
   if (h >= 13 && h <= 16 && analysis.features.balanced) {
     return [make(bid(3, 'NT'), 10, '1D-3NT', '3NT — (12)13–16 HCP, no four-card major and no five-card minor, to play.', '3BA — (12)13–16 PC, bez czwórki starszej i pięciokartu młodszego, kontrakt.', false, 0.9)];
+  }
+  if (h >= 17) {
+    return [make(bid(3, 'NT'), 10, '1D-3NT-strong', '3NT — 17+ HCP, no four-card major, to play opposite the diamond opening.', '3BA — od 17 PC, bez czwórki starszej, kontrakt po otwarciu 1♦.', false, 0.9)];
   }
   if (h >= 7 && h <= 10) {
     return [make(bid(1, 'NT'), 10, '1D-1NT', '1NT — 7–10 HCP, no four-card major, not forcing.', '1BA — 7–10 PC, bez czwórki starszej, nieforsująca.', false, 0.9)];
@@ -240,6 +240,12 @@ function respondTo2C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (controls < 3) {
     return [make(bid(2, 'D'), 5, '2C-2D-negative', '2♦ — negative: fewer than three controls (ace = 2, king = 1).', '2♦ — negat: mniej niż trzy kontrole (as = 2, król = 1).', true, 0.95)];
   }
+  if (s.H >= 5) {
+    return [make(bid(3, 'H'), 10, '2C-3H', `3♥ — ${text}. Shows five hearts. (Alert)`, `3♥ — ${textPl}. Pokazuje pięć kierów. (Alert)`, true, 0.9)];
+  }
+  if (s.S >= 5) {
+    return [make(bid(3, 'S'), 10, '2C-3S', `3♠ — ${text}. Shows five spades. (Alert)`, `3♠ — ${textPl}. Pokazuje pięć pików. (Alert)`, true, 0.9)];
+  }
   if (s.H >= 4) {
     return [make(bid(2, 'H'), 10, '2C-2H', `2♥ — ${text}. Shows four hearts. (Alert)`, `2♥ — ${textPl}. Pokazuje cztery kiery. (Alert)`, true, 0.9)];
   }
@@ -251,12 +257,6 @@ function respondTo2C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   }
   if (s.D >= 5) {
     return [make(bid(3, 'D'), 10, '2C-3D', `3♦ — ${text}. Shows five diamonds. (Alert)`, `3♦ — ${textPl}. Pokazuje pięć kar. (Alert)`, true, 0.9)];
-  }
-  if (s.H >= 5) {
-    return [make(bid(3, 'H'), 10, '2C-3H', `3♥ — ${text}. Shows five hearts. (Alert)`, `3♥ — ${textPl}. Pokazuje pięć kierów. (Alert)`, true, 0.9)];
-  }
-  if (s.S >= 5) {
-    return [make(bid(3, 'S'), 10, '2C-3S', `3♠ — ${text}. Shows five spades. (Alert)`, `3♠ — ${textPl}. Pokazuje pięć pików. (Alert)`, true, 0.9)];
   }
   return [make(bid(2, 'NT'), 10, '2C-2NT', `2NT — ${text}. No four-card major and no five-card minor. (Alert)`, `2BA — ${textPl}. Bez czwórki starszej i pięciokartu młodszego. (Alert)`, true, 0.9)];
 }

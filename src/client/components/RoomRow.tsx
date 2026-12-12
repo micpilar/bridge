@@ -9,7 +9,7 @@ export function RoomRow({ room }: { room: RoomSummary }) {
   const navigate = useNavigate();
   const joinRoom = useApp((state) => state.joinRoom);
   const { t, lang } = useLang();
-  const full = room.players > 0 && room.humans > 0 && room.status !== 'lobby';
+  const watch = room.status === 'playing' || room.openSeats === 0;
 
   return (
     <div className="room-row">
@@ -30,7 +30,7 @@ export function RoomRow({ room }: { room: RoomSummary }) {
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[0.66rem] faint">
           <span className="inline-flex items-center gap-1"><UserRound size={11} /> {room.hostName}</span>
-          <span className="inline-flex items-center gap-1"><Users size={11} /> {room.humans}</span>
+          <span className="inline-flex items-center gap-1"><Users size={11} /> {room.players}/{room.humans}</span>
           {room.spectators > 0 && <span className="inline-flex items-center gap-1"><Eye size={11} /> {room.spectators}</span>}
           <span>{scoringLabel(room.scoringMode, lang)}</span>
         </div>
@@ -41,11 +41,11 @@ export function RoomRow({ room }: { room: RoomSummary }) {
           type="button"
           className={cn('btn btn-sm', room.status === 'playing' ? 'btn-secondary' : 'btn-primary')}
           onClick={async () => {
-            const ok = await joinRoom(room.code, room.status === 'playing' || room.humans >= 4);
+            const ok = await joinRoom(room.code, watch);
             if (ok) navigate(`/room/${room.code}`);
           }}
         >
-          {room.status === 'playing' || room.humans >= 4 ? t('Watch', 'Oglądaj') : t('Join', 'Dołącz')}
+          {watch ? t('Watch', 'Oglądaj') : t('Join', 'Dołącz')}
         </button>
       </div>
     </div>

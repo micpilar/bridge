@@ -205,9 +205,7 @@ export function CreateRoomModal({
           <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
             <div className="lobby-seat-preview">
               <div className="mini-seat"><Avatar name={displayName} seed={displayName} size="sm" /> {displayName} · N</div>
-              <div className="mini-seat"><Avatar name="Bot" seed="e" size="sm" bot /> Bot · E</div>
-              <div className="mini-seat"><Avatar name="Bot" seed="s" size="sm" bot /> Polaris · S</div>
-              <div className="mini-seat"><Avatar name="Bot" seed="w" size="sm" bot /> Vega · W</div>
+              <div className="mini-seat"><Avatar name="Bots" seed="bots" size="sm" bot /> {t('3 bots · E S W', '3 boty · E S W')}</div>
             </div>
           </div>
         )}

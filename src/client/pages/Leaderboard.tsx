@@ -10,9 +10,11 @@ import { Link } from 'react-router-dom';
 export function LeaderboardPage() {
   const config = useApp((state) => state.config);
   const profile = useApp((state) => state.profile);
+  const token = useApp((state) => state.token);
   const { t, lang } = useLang();
   const [period, setPeriod] = useState<'all' | '30d'>('all');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [me, setMe] = useState<LeaderboardEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const setAuthDialog = useApp((state) => state.setAuthDialog);
@@ -22,11 +24,14 @@ export function LeaderboardPage() {
     setLoading(true);
     setError(null);
     const url = `/api/leaderboard?period=${period}`;
-    fetch(url)
+    fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} })
       .then(async (response) => {
-        const data = (await response.json()) as { entries?: LeaderboardEntry[]; error?: string };
+        const data = (await response.json()) as { entries?: LeaderboardEntry[]; me?: LeaderboardEntry | null; error?: string };
         if (!response.ok) throw new Error(data.error ?? 'Could not load the leaderboard.');
-        if (!cancelled) setEntries(data.entries ?? []);
+        if (!cancelled) {
+          setEntries(data.entries ?? []);
+          setMe(data.me ?? null);
+        }
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -37,7 +42,7 @@ export function LeaderboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [period]);
+  }, [period, token]);
 
   if (!config?.accountsEnabled) {
     return (
@@ -118,6 +123,22 @@ export function LeaderboardPage() {
                 </div>
               );
             })}
+            {me && !entries.some((entry) => entry.id === me.id) && (
+              <div className="flex items-center gap-3 border-t border-[var(--line)] bg-[var(--accent-soft)] px-4 py-3">
+                <div className="w-7 text-center font-display text-[1.05rem] font-semibold">{me.rank}</div>
+                <Avatar name={me.displayName} seed={me.id} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[0.82rem] font-extrabold">{me.displayName} · {t('you', 'Ty')}</p>
+                  <p className="text-[0.65rem] faint">
+                    @{me.username} · {t('outside the top 100', 'poza pierwszą setką')}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-display text-[1.15rem] font-semibold leading-none">{formatNumber(me.rating, lang)}</p>
+                  <p className="mt-0.5 text-[0.6rem] font-extrabold uppercase tracking-wider faint">Elo</p>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

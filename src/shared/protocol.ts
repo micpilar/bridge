@@ -42,8 +42,12 @@ export interface RoomSummary {
   visibility: RoomVisibility;
   status: RoomStatus;
   hostName: string;
+  /** Human seats currently occupied by a player. */
   players: number;
+  /** Human seats configured at this table. */
   humans: number;
+  /** Human seats that are configured but still unoccupied. */
+  openSeats: number;
   spectators: number;
   scoringMode: ScoringMode;
   createdAt: number;
@@ -136,7 +140,6 @@ export interface GameView {
   games: Record<Side, number>;
   winner: Side | 'tie' | null;
   boardsPlayed: number;
-  chicagoVulnerabilities?: Vulnerability[];
 }
 
 export interface RoomView {
@@ -146,7 +149,6 @@ export interface RoomView {
   scoringMode: ScoringMode;
   botLevel: BotLevel;
   status: RoomStatus;
-  hostKey: string;
   hostName: string;
   seats: Record<Seat, SeatConfig>;
   spectators: number;
@@ -156,6 +158,8 @@ export interface RoomView {
   selfKey: string;
   auctionDeadline: number | null;
   playDeadline: number | null;
+  /** When a pending claim will be withdrawn if responders stay silent. */
+  claimDeadline: number | null;
   /** Players who have asked to continue to the next board. */
   readySeats: Seat[];
   createdAt: number;
@@ -255,10 +259,10 @@ export interface ClientToServerEvents {
   'room:seat': (payload: { seat: Seat }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'room:configure': (payload: { seat: Seat; kind: SeatKind; level?: BotLevel }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'room:start': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
-  'room:rematch': () => void;
+  'room:rematch': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'room:next': () => void;
   'auction:call': (payload: { call: Call }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
-  'play:card': (payload: { card: Card; asDummy?: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:card': (payload: { card: Card }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:undo': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
@@ -266,6 +270,7 @@ export interface ClientToServerEvents {
   'chat:send': (payload: { text: string; emote?: boolean }) => void;
   'hint:request': (callback: (hint: HintView) => void) => void;
   'invite:send': (payload: { playerId: string; code: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'profile:rename': (payload: { displayName: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'presence:ping': () => void;
 }
 

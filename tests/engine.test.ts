@@ -200,9 +200,11 @@ describe('scoring', () => {
     state = rubberApply(state, duplicateScore(contract(2, 'H', 'N'), 8, 'none'), 'none');
     expect(state.legs.NS).toBe(60);
     expect(state.games.NS).toBe(0);
+    expect(state.totals.NS).toBe(110);
     state = rubberApply(state, duplicateScore(contract(2, 'H', 'N'), 8, 'none'), 'none');
     expect(state.legs.NS).toBe(0);
     expect(state.games.NS).toBe(1);
+    expect(state.totals.NS).toBe(470);
   });
 
   it('carries partscores in Chicago and awards 100 at the end', () => {
@@ -225,6 +227,18 @@ describe('match orchestration', () => {
     const match = createMatch({ mode: 'chicago', startDealer: 'N', rng: seededRng(11) });
     expect(match.boards).toHaveLength(4);
     expect(match.boards.map((board) => board.deal.vulnerability)).toEqual(['none', 'EW', 'NS', 'both']);
+  });
+
+  it('redeals a passed-out board with the supplied rng', () => {
+    const redeal = (rng: Rng) => {
+      let match = createMatch({ mode: 'chicago', startDealer: 'N', rng: seededRng(77) });
+      for (const call of ['P', 'P', 'P', 'P']) {
+        const seat = SEATS[match.boards[0]!.auction.calls.length % 4]!;
+        match = applyAuctionCall(match, seat, parseCall(call), {}, rng);
+      }
+      return match.boards[0]!.deal.hands;
+    };
+    expect(redeal(seededRng(123))).toEqual(redeal(seededRng(123)));
   });
 
   it('moves to play after the auction and scores after all tricks', () => {

@@ -121,8 +121,6 @@ export interface MatchState {
   winner: Side | 'tie' | null;
   startedAt: number;
   finishedAt?: number;
-  /** For Chicago, the vulnerability schedule is fixed. */
-  chicagoVulnerabilities?: Vulnerability[];
 }
 
 export interface HandFeatures {

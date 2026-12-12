@@ -41,7 +41,43 @@ function preferenceOrGame(analysis: Analysis, suit: Suit, gameLevel: number, fit
 }
 
 function after1C1D(analysis: Analysis): BidSuggestion[] {
-  return [P(5)];
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+
+  // WJ II: after the negative 1♦, opener's 1♥/1♠ are 12–17 with 4(3) cards.
+  if (last === '1H' || last === '1S') {
+    const suit = last === '1H' ? 'H' : 'S';
+    if (s[suit] >= 4) return [B(2, suit, 5, '1C-1D-preference', `2${suit} — preference with four cards, 0–6.`, `2${suit} — preferencja z czterema kartami, 0–6.`)];
+    return [P(8)];
+  }
+  if (last === '1NT' || last === '3NT') return [P(5)];
+  if (last === '2NT') return H >= 4 ? [B(3, 'NT', 5, '1C-1D-2NT-3NT', '3NT — enough for game opposite 21–22 balanced.', '3BA — wystarczająco na końcówkę naprzeciw 21–22 PC.')] : [P(5)];
+  if (last === '2H' || last === '2S') {
+    const suit = last === '2H' ? 'H' : 'S';
+    if (s[suit] >= 3) {
+      return H >= 5
+        ? [B(4, suit, 5, '1C-1D-strong-fit-game', `4${suit} — five or six points with a fit opposite the 18–22 rebid, to play.`, `4${suit} — 5–6 PC z fitem naprzeciw rebidu 18–22, kontrakt.`)]
+        : [B(3, suit, 5, '1C-1D-strong-fit', `3${suit} — weak preference opposite the 18–22 rebid.`, `3${suit} — słaba preferencja naprzeciw rebidu 18–22.`)];
+    }
+    // The 18–22 rebid is forcing, so a negative responder must not pass.
+    return H >= 4
+      ? [B(3, 'NT', 8, '1C-1D-strong-3NT', '3NT — no fit, enough for game opposite 18–22.', '3BA — brak fitu, wystarczająco na końcówkę naprzeciw 18–22.')]
+      : [B(2, 'NT', 8, '1C-1D-strong-2NT', '2NT — negative: no fit and fewer than five points opposite the forcing 18–22 rebid.', '2BA — negat: brak fitu i mniej niż pięć PC naprzeciw forsującego rebidu 18–22.')];
+  }
+  if (last === '3C' || last === '3D' || last === '3H' || last === '3S') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 2) return [B(4, suit, 5, '1C-1D-strong-raise', `4${SUIT_SYMBOLS[suit]} — support opposite the strong six-card rebid, to play.`, `4${SUIT_SYMBOLS[suit]} — fit naprzeciw silnego rebidu z sześciokartem, kontrakt.`)];
+    return [B(3, 'NT', 8, '1C-1D-strong-3NT', '3NT — no fit, enough for game opposite the 18–22 six-card rebid.', '3BA — brak fitu, wystarczająco na końcówkę naprzeciw silnego rebidu 18–22 z sześciokartem.')];
+  }
+  if (last === '2D') {
+    // 2♦ is the forcing 18–22 rebid; 2♣ may be a weak five-card suit and is
+    // passable, so only 2♦ needs a negative continuation.
+    if (s.D >= 3) return [B(3, 'D', 8, '1C-1D-minor-fit', '3♦ — weak support opposite the forcing 18–22 rebid.', '3♦ — słabe poparcie naprzeciw forsującego rebidu 18–22.')];
+    return [B(2, 'NT', 8, '1C-1D-strong-2NT', '2NT — negative: no fit and fewer than five points opposite the forcing 18–22 rebid.', '2BA — negat: brak fitu i mniej niż pięć PC naprzeciw forsującego rebidu 18–22.')];
+  }
+  return [P(20)];
 }
 
 function after1C1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -129,6 +165,173 @@ function after1C1S(analysis: Analysis): BidSuggestion[] {
     if (s.S >= 6) return [B(4, 'S', 5, '1C-1S-3C-4S', '4♠ — six spades, to play.', '4♠ — sześć pików, kontrakt.')];
     return [B(3, 'NT', 8, '1C-1S-3C-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
+  return [P(20)];
+}
+
+function after1C1NT(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '3NT') return [P(5)];
+  if (last === '2NT') return H >= 9 ? [B(3, 'NT', 5, '1C-1NT-2NT-3NT', '3NT — accept the 18–20 invite.', '3BA — przyjęcie inwitu 18–20.')] : [P(5)];
+  if (last === '2C') {
+    if (s.C >= 4) return [P(5)];
+    if (H >= 9) return [B(2, 'NT', 8, '1C-1NT-2C-2NT', '2NT — 9–10 HCP, invitational after the club rebid.', '2BA — 9–10 PC, inwit po powtórzeniu trefli.')];
+    return [P(8)];
+  }
+  if (last === '2D' || last === '2H' || last === '2S') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 3) return [B(4, suit, 5, '1C-1NT-strong-fit', `4${SUIT_SYMBOLS[suit]} — support opposite the 18–22 rebid, to play.`, `4${SUIT_SYMBOLS[suit]} — fit naprzeciw rebidu 18–22, kontrakt.`)];
+    return H >= 9 ? [B(3, 'NT', 8, '1C-1NT-strong-3NT', '3NT — no fit, enough for game opposite 18–22.', '3BA — brak fitu, wystarczająco na końcówkę naprzeciw 18–22.')] : [P(5)];
+  }
+  if (last === '3C') return [P(5)];
+  return [P(20)];
+}
+
+function afterMinorTwoOverOne(analysis: Analysis, response: '2C' | '2D'): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (!last || last === '3NT') return [P(5)];
+  const fitSuit = response === '2C' ? 'C' : 'D';
+  const fitLength = s[fitSuit];
+  if (last === '3C' || last === '3D') {
+    if (fitLength >= 3) return H >= 12
+      ? [B(5, fitSuit, 5, 'minor-raise-game', `5${SUIT_SYMBOLS[fitSuit]} — 12+ HCP with a fit, to play.`, `5${SUIT_SYMBOLS[fitSuit]} — od 12 PC z fitem, kontrakt.`)]
+      : [B(4, fitSuit, 8, 'minor-raise-invite', `4${SUIT_SYMBOLS[fitSuit]} — 10–11 HCP with a fit, invitational.`, `4${SUIT_SYMBOLS[fitSuit]} — 10–11 PC z fitem, inwit.`)];
+    return H >= 12 ? [B(3, 'NT', 8, 'minor-raise-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')] : [P(8)];
+  }
+  if (last === '2NT') return H >= 12 ? [B(3, 'NT', 5, 'minor-raise-3NT', '3NT — accept the invitation.', '3BA — przyjęcie inwitu.')] : [P(5)];
+  if (last === '2D' || last === '2H' || last === '2S') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 4) return [B(4, suit, 5, 'minor-rebid-fit', `4${SUIT_SYMBOLS[suit]} — fit in partner’s second suit, to play.`, `4${SUIT_SYMBOLS[suit]} — fit w drugim kolorze partnera, kontrakt.`)];
+    if (H >= 12) return [B(3, 'NT', 8, 'minor-rebid-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')];
+    if (fitLength >= 5) return [B(3, fitSuit, 8, 'minor-rebid-preference', `3${SUIT_SYMBOLS[fitSuit]} — preference for the five-card minor, 10–11 HCP.`, `3${SUIT_SYMBOLS[fitSuit]} — preferencja pięciokartowego młodszego, 10–11 PC.`)];
+  }
+  if (last === '3D' && s.D >= 3) return [B(4, 'D', 8, 'minor-rebid-fit', '4♦ — diamond fit, invitational.', '4♦ — fit karowy, inwit.')];
+  return [P(20)];
+}
+
+function after1C2C(analysis: Analysis): BidSuggestion[] {
+  return afterMinorTwoOverOne(analysis, '2C');
+}
+
+function after1C2D(analysis: Analysis): BidSuggestion[] {
+  return afterMinorTwoOverOne(analysis, '2D');
+}
+
+function after1D1NT(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '2NT') {
+    return H >= 9 ? [B(3, 'NT', 5, '1D-1NT-2NT-3NT', '3NT — accept the 18–20 invite.', '3BA — przyjęcie inwitu 18–20.')] : [P(5)];
+  }
+  if (last === '3D') {
+    return H >= 9 && s.D >= 3
+      ? [B(3, 'NT', 5, '1D-1NT-3D-3NT', '3NT — maximum opposite the strong diamond rebid, to play.', '3BA — maksimum naprzeciw silnego rebidu karowego, kontrakt.')]
+      : [P(5)];
+  }
+  return [P(5)];
+}
+
+function after1D2C(analysis: Analysis): BidSuggestion[] {
+  return afterMinorTwoOverOne(analysis, '2C');
+}
+
+function after1D2D(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '3D') {
+    if (H >= 9 && analysis.features.balanced) return [B(3, 'NT', 5, '1D-2D-3D-3NT', '3NT — accept the game try with a maximum.', '3BA — przyjęcie próby końcówki z maksimum.')];
+    if (H >= 9) return [B(5, 'D', 5, '1D-2D-3D-5D', '5♦ — maximum opposite the game try, to play.', '5♦ — maksimum naprzeciw próby końcówki, kontrakt.')];
+    return [P(5)];
+  }
+  if (last === '2NT') return H >= 8 ? [B(3, 'NT', 5, '1D-2D-2NT-3NT', '3NT — accept the invite.', '3BA — przyjęcie inwitu.')] : [P(5)];
+  return [P(20)];
+}
+
+function after1D2NT(analysis: Analysis): BidSuggestion[] {
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  if (key.endsWith('-3NT')) return [P(5)];
+  return [P(20)];
+}
+
+function after1H1NT(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '2NT') {
+    if (s.H >= 6 && H >= 9) return [B(4, 'H', 5, '1H-1NT-2NT-4H', '4♥ — six hearts opposite the 15–17 invite, to play.', '4♥ — sześć kierów naprzeciw inwitu 15–17, kontrakt.')];
+    return H >= 8 ? [B(3, 'NT', 5, '1H-1NT-2NT-3NT', '3NT — accept the invite.', '3BA — przyjęcie inwitu.')] : [P(5)];
+  }
+  if (last === '3H') return H >= 9 ? [B(4, 'H', 5, '1H-1NT-3H-4H', '4♥ — accept the game try.', '4♥ — przyjęcie próby końcówki.')] : [P(5)];
+  if (last === '3C' || last === '3D') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 4) return [B(5, suit, 5, '1H-1NT-3m-5m', `5${SUIT_SYMBOLS[suit]} — fit in partner’s minor, to play.`, `5${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, kontrakt.`)];
+    return [B(3, 'NT', 8, '1H-1NT-3m-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
+  }
+  if (last === '2S') return H >= 10 ? [B(3, 'NT', 8, '1H-1NT-2S-3NT', '3NT — to play opposite the reverse.', '3BA — kontrakt naprzeciw rewersu.')] : [P(8)];
+  if (last === '2C' || last === '2D') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 4) return [B(3, suit, 8, '1H-1NT-2m-3m', `3${SUIT_SYMBOLS[suit]} — support for partner’s minor, invitational.`, `3${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, inwit.`)];
+    return H >= 10 ? [B(2, 'NT', 8, '1H-1NT-2m-2NT', '2NT — 10 HCP, invitational.', '2BA — 10 PC, inwit.')] : [P(8)];
+  }
+  return [P(20)];
+}
+
+function after1S1NT(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '2NT') {
+    if (s.S >= 6 && H >= 9) return [B(4, 'S', 5, '1S-1NT-2NT-4S', '4♠ — six spades opposite the 15–17 invite, to play.', '4♠ — sześć pików naprzeciw inwitu 15–17, kontrakt.')];
+    return H >= 8 ? [B(3, 'NT', 5, '1S-1NT-2NT-3NT', '3NT — accept the invite.', '3BA — przyjęcie inwitu.')] : [P(5)];
+  }
+  if (last === '3S') return H >= 9 ? [B(4, 'S', 5, '1S-1NT-3S-4S', '4♠ — accept the game try.', '4♠ — przyjęcie próby końcówki.')] : [P(5)];
+  if (last === '3C' || last === '3D') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 4) return [B(5, suit, 5, '1S-1NT-3m-5m', `5${SUIT_SYMBOLS[suit]} — fit in partner’s minor, to play.`, `5${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, kontrakt.`)];
+    return [B(3, 'NT', 8, '1S-1NT-3m-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
+  }
+  if (last === '2H') return H >= 10 ? [B(3, 'NT', 8, '1S-1NT-2H-3NT', '3NT — to play opposite the reverse.', '3BA — kontrakt naprzeciw rewersu.')] : [P(8)];
+  if (last === '2C' || last === '2D' || last === '2S') {
+    const suit = last[1] as Suit;
+    if (suit !== 'S' && s[suit] >= 4) return [B(3, suit, 8, '1S-1NT-2m-3m', `3${SUIT_SYMBOLS[suit]} — support for partner’s minor, invitational.`, `3${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, inwit.`)];
+    return H >= 10 ? [B(2, 'NT', 8, '1S-1NT-2m-2NT', '2NT — 10 HCP, invitational.', '2BA — 10 PC, inwit.')] : [P(8)];
+  }
+  return [P(20)];
+}
+
+function after1S2H(analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  if (last === '3H') {
+    if (s.H >= 3) return H >= 10 ? [B(4, 'H', 5, '1S-2H-3H-4H', '4♥ — accept the game try with a heart fit.', '4♥ — przyjęcie próby końcówki z fitem kierowym.')] : [P(5)];
+    if (s.S >= 3) return [B(3, 'S', 5, '1S-2H-3H-3S', '3♠ — spade fit, forcing.', '3♠ — fit pikowy, forsuje.')];
+    return [B(3, 'NT', 8, '1S-2H-3H-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')];
+  }
+  if (last === '2S') {
+    if (s.S >= 3) return H >= 10 ? [B(3, 'S', 8, '1S-2H-2S-3S', '3♠ — spade fit, invitational.', '3♠ — fit pikowy, inwit.')] : [P(5)];
+    return H >= 11 ? [B(3, 'NT', 8, '1S-2H-2S-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')] : [P(8)];
+  }
+  if (last === '2NT') return H >= 11 ? [B(3, 'NT', 8, '1S-2H-2NT-3NT', '3NT — to play.', '3BA — kontrakt.')] : [P(8)];
+  if (last === '3C' || last === '3D') {
+    const suit = last[1] as Suit;
+    if (s[suit] >= 4) return [B(4, suit, 5, '1S-2H-3m-4m', `4${SUIT_SYMBOLS[suit]} — fit in partner’s minor, to play.`, `4${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, kontrakt.`)];
+    if (s.H >= 3) return [B(4, 'H', 8, '1S-2H-3m-4H', '4♥ — heart fit, to play.', '4♥ — fit kierowy, kontrakt.')];
+    return [B(3, 'NT', 8, '1S-2H-3m-3NT', '3NT — to play.', '3BA — kontrakt.')];
+  }
+  if (last === '3S') return H >= 10 ? [B(4, 'S', 5, '1S-2H-3S-4S', '4♠ — accept the game try.', '4♠ — przyjęcie próby końcówki.')] : [P(5)];
+  if (last === '3NT' || last === '4S') return [P(5)];
   return [P(20)];
 }
 
@@ -495,13 +698,21 @@ function afterWeakTwo(analysis: Analysis, opening: 'H' | 'S'): BidSuggestion[] {
   return [P(20)];
 }
 
+function afterWeakTwoD(analysis: Analysis): BidSuggestion[] {
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  // 2♦–2NT–3♦ and 2♦–3♦–(pass/4♦) are all sign-offs: the 2NT enquiry and
+  // the 3♦ invite have already described responder's hand.
+  if (last === '3D' || last === '4D' || last === '3NT') return [P(5)];
+  return [P(20)];
+}
+
 function after2NT(analysis: Analysis): BidSuggestion[] {
   const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
   const last = key.split('-').pop();
   const H = h(analysis);
   const s = analysis.features.shape;
   if (last === '3D') {
-    if (s.H >= 4) return [B(3, 'NT', 5, '2NT-stayman-3D-3NT', '3NT — no major fit, to play.', '3BA — bez fitu starszego, kontrakt.')];
     return [B(3, 'NT', 5, '2NT-stayman-3D-3NT', '3NT — no major fit, to play.', '3BA — bez fitu starszego, kontrakt.')];
   }
   if (last === '3H') {
@@ -541,21 +752,33 @@ export function responderRebid(ctx: BidContext, analysis: Analysis): BidSuggesti
   if (opening === '1C' && response === '1D') return after1C1D(analysis);
   if (opening === '1C' && response === '1H') return after1C1H(ctx, analysis);
   if (opening === '1C' && response === '1S') return after1C1S(analysis);
+  if (opening === '1C' && response === '1NT') return after1C1NT(analysis);
+  if (opening === '1C' && response === '2C') return after1C2C(analysis);
+  if (opening === '1C' && response === '2D') return after1C2D(analysis);
   if (opening === '1D' && response === '1H') return after1D1H(analysis);
   if (opening === '1D' && response === '1S') return after1D1S(analysis);
+  if (opening === '1D' && response === '1NT') return after1D1NT(analysis);
+  if (opening === '1D' && response === '2C') return after1D2C(analysis);
+  if (opening === '1D' && response === '2D') return after1D2D(analysis);
+  if (opening === '1D' && response === '2NT') return after1D2NT(analysis);
   if (opening === '1H' && response === '1S') return after1H1S(analysis);
+  if (opening === '1H' && response === '1NT') return after1H1NT(analysis);
   if (opening === '1H' && (response === '2C' || response === '2D')) return after1H2C(analysis);
   if (opening === '1H' && response === '2S') return after1H2S(analysis);
   if (opening === '1H' && (response === '2H' || response === '3H' || response === '4H')) return afterMajorRaise(analysis, 'H');
-  if (opening === '1S' && (response === '2C' || response === '2D' || response === '2H')) return after1S2C(analysis);
+  if (opening === '1S' && response === '1NT') return after1S1NT(analysis);
+  if (opening === '1S' && (response === '2C' || response === '2D')) return after1S2C(analysis);
+  if (opening === '1S' && response === '2H') return after1S2H(analysis);
   if (opening === '1S' && (response === '2S' || response === '3S' || response === '4S')) return afterMajorRaise(analysis, 'S');
   if (opening === '1NT' && response === '2C') return after1NT2C(analysis);
   if (opening === '1NT' && response === '2D') return after1NT2D(analysis);
   if (opening === '1NT' && response === '2H') return after1NT2H(analysis);
   if (opening === '1NT' && response === '2S') return after1NT2S(analysis);
   if (opening === '1NT' && response === '2NT') return h(analysis) >= 8 ? [B(3, 'NT', 5, '1NT-2NT-3NT', '3NT — accept the invite.', '3BA — przyjęcie inwitu.')] : [P(5)];
+  if (opening === '1NT' && response === '3C') return after1NT3C(analysis);
   if (opening === '1NT' && response === '4C') return [P(5)];
   if (opening === '2C') return after2C2D(analysis);
+  if (opening === '2D') return afterWeakTwoD(analysis);
   if (opening === '2H') return afterWeakTwo(analysis, 'H');
   if (opening === '2S') return afterWeakTwo(analysis, 'S');
   if (opening === '2NT') {

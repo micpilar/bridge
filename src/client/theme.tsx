@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -11,10 +11,17 @@ interface ThemeValue {
 const ThemeContext = createContext<ThemeValue | null>(null);
 const THEME_KEY = 'bridge.theme';
 
-function initialTheme(): ThemeMode {
+function storedTheme(): ThemeMode | null {
   const stored = localStorage.getItem(THEME_KEY);
-  if (stored === 'light' || stored === 'dark') return stored;
+  return stored === 'light' || stored === 'dark' ? stored : null;
+}
+
+function systemTheme(): ThemeMode {
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function initialTheme(): ThemeMode {
+  return storedTheme() ?? systemTheme();
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -22,18 +29,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem(THEME_KEY, theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#071a16' : '#f3eee2');
   }, [theme]);
 
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = (event: MediaQueryListEvent) => {
+      // An explicit choice wins; follow the OS only until the user picks one.
+      if (!storedTheme()) setThemeState(event.matches ? 'light' : 'dark');
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    localStorage.setItem(THEME_KEY, next);
+    setThemeState(next);
+  }, []);
+
   const value = useMemo<ThemeValue>(
     () => ({
       theme,
-      setTheme: setThemeState,
-      toggle: () => setThemeState((current) => (current === 'dark' ? 'light' : 'dark'))
+      setTheme,
+      toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark')
     }),
-    [theme]
+    [theme, setTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

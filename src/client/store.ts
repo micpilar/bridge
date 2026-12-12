@@ -82,10 +82,10 @@ interface AppStore {
   takeSeat: (seat: Seat) => Promise<void>;
   configureSeat: (seat: Seat, kind: SeatKind, level?: BotLevel) => Promise<void>;
   startRoom: () => Promise<boolean>;
-  rematch: () => void;
+  rematch: () => Promise<void>;
   nextBoard: () => void;
   call: (call: Call) => Promise<boolean>;
-  playCard: (card: Card, asDummy?: boolean) => Promise<boolean>;
+  playCard: (card: Card) => Promise<boolean>;
   undoPlay: () => Promise<boolean>;
   claim: (tricks: number) => Promise<void>;
   respondClaim: (accept: boolean) => Promise<boolean>;
@@ -154,7 +154,6 @@ export const useApp = create<AppStore>((set, get) => {
       socket = null;
     }
     set({ connection: 'connecting' });
-    const current = get();
     const instance: TypedSocket = io({
       autoConnect: true,
       auth: (cb) => {
@@ -168,6 +167,17 @@ export const useApp = create<AppStore>((set, get) => {
 
     instance.on('connect', () => {
       set({ connection: 'online' });
+      // Socket.IO reconnects with a new socket id. Rejoin the room the store
+      // still holds so the server can reattach the reserved seat.
+      const currentRoom = get().room;
+      if (!currentRoom) return;
+      instance.emit(
+        'room:join',
+        { code: currentRoom.code },
+        (result: { ok: true; code: string } | { ok: false; error: string }) => {
+          if (!result.ok && get().room?.code === currentRoom.code) set({ room: null });
+        }
+      );
     });
     instance.on('disconnect', () => {
       set({ connection: 'offline' });
@@ -195,9 +205,6 @@ export const useApp = create<AppStore>((set, get) => {
     instance.on('invite:received', (invite) => set({ invite }));
     instance.on('server:notice', ({ text, textPl }) => {
       notify(document.documentElement.lang === 'pl' ? textPl : text);
-    });
-    instance.on('connect_error', () => {
-      if (current.connection === 'online') return;
     });
     socket = instance;
   };
@@ -287,8 +294,10 @@ export const useApp = create<AppStore>((set, get) => {
       set({ displayName: clean });
       if (socket) {
         socket.auth = { get token() { return get().token ?? undefined; }, guestKey: get().guestKey, displayName: clean } as never;
+        if (get().room) {
+          socket.emit('profile:rename', { displayName: clean });
+        }
       }
-      if (!get().room) connect();
     },
     setAuthDialog: (mode) => set({ authDialog: mode }),
     setToken: async (token) => {
@@ -393,7 +402,14 @@ export const useApp = create<AppStore>((set, get) => {
       }
     },
 
-    rematch: () => socket?.emit('room:rematch'),
+    rematch: async () => {
+      try {
+        const result = await ackPromise<{ ok: boolean; error?: string }>('room:rematch');
+        if (!result.ok) notify(result.error ?? 'Could not start the rematch.', 'error');
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Could not start the rematch.', 'error');
+      }
+    },
     nextBoard: () => socket?.emit('room:next'),
 
     call: async (call) => {
@@ -410,9 +426,9 @@ export const useApp = create<AppStore>((set, get) => {
       }
     },
 
-    playCard: async (card, asDummy = false) => {
+    playCard: async (card) => {
       try {
-        const result = await ackPromise<{ ok: boolean; error?: string }>('play:card', { card, asDummy });
+        const result = await ackPromise<{ ok: boolean; error?: string }>('play:card', { card });
         if (!result.ok) {
           notify(result.error ?? 'Illegal card.', 'error');
           return false;

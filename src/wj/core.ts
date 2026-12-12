@@ -71,7 +71,6 @@ export interface Analysis {
   lastOppCall: AuctionCall | null;
   interferenceBeforeOurFirst: boolean;
   interferenceAfterOpening: boolean;
-  fourBid: number;
   vulnerabilities: Vulnerability;
 }
 
@@ -153,7 +152,6 @@ export function analyze(ctx: BidContext): Analysis {
     lastOppCall,
     interferenceBeforeOurFirst,
     interferenceAfterOpening,
-    fourBid: 4,
     vulnerabilities: ctx.vulnerability ?? ctx.auction.vulnerability
   };
 }

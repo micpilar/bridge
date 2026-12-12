@@ -1,6 +1,13 @@
 import type { Call, Card, Contract, Seat, Strain, Suit, Vulnerability } from '../engine/types';
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
+import type { RoomView } from '../shared/protocol';
 import type { Lang } from './i18n';
+
+/** Host powers follow the seat, never a credential echoed in the view. */
+export function viewerIsHost(room: RoomView): boolean {
+  const seat = room.yourSeat;
+  return Boolean(seat && seat !== 'spectator' && room.seats[seat]?.isHost);
+}
 
 const BLACK_SUITS: Suit[] = ['S', 'C'];
 const RED_SUITS: Suit[] = ['H', 'D'];

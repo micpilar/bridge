@@ -31,7 +31,6 @@ export interface ChicagoScoreState {
   games: Record<Side, number>;
   totals: Record<Side, number>;
   gameCompleted: Side | null;
-  finalDealGain: Record<Side, number>;
 }
 
 export function baseTrickPoints(contract: Contract): number {
@@ -172,15 +171,6 @@ export function duplicateScore(
   };
 }
 
-export function sideDelta(score: DealScore): Record<Side, number> {
-  const declarerSide = score.scoringSide;
-  const other = declarerSide === 'NS' ? 'EW' : 'NS';
-  return {
-    [declarerSide]: score.declarerScore,
-    [other]: 0
-  } as Record<Side, number>;
-}
-
 export function rubberApply(
   state: RubberScoreState,
   score: DealScore,
@@ -207,6 +197,8 @@ export function rubberApply(
       totals[side] += gameBonus;
       legs[side] = 0;
       legs[other] = 0;
+    } else {
+      totals[side] += score.partscoreBonus;
     }
   } else {
     totals[other] += score.penalty;
@@ -240,8 +232,7 @@ export function createChicagoScoreState(): ChicagoScoreState {
     legs: { NS: 0, EW: 0 },
     games: { NS: 0, EW: 0 },
     totals: { NS: 0, EW: 0 },
-    gameCompleted: null,
-    finalDealGain: { NS: 0, EW: 0 }
+    gameCompleted: null
   };
 }
 
@@ -255,8 +246,7 @@ export function chicagoApply(
   const legs = { ...state.legs };
   const games = { ...state.games };
   const totals = { ...state.totals };
-  const finalDealGain: Record<Side, number> = { NS: 0, EW: 0 };
-  if (!score.contract) return { ...state, legs, games, totals, gameCompleted: null, finalDealGain };
+  if (!score.contract) return { ...state, legs, games, totals, gameCompleted: null };
 
   const side = score.scoringSide;
   const other = side === 'NS' ? 'EW' : 'NS';
@@ -267,7 +257,6 @@ export function chicagoApply(
     const completesGame = legs[side] + gain >= 100;
     legs[side] += gain;
     totals[side] += gain;
-    finalDealGain[side] = gain;
     totals[side] += score.overtricks > 0 ? overTrickPoints(score.contract!, score.overtricks, isVulnerable(vulnerability, side)) : 0;
     if (!completesGame) totals[side] += score.partscoreBonus;
     totals[side] += score.slamBonus + score.insultBonus;
@@ -293,7 +282,7 @@ export function chicagoApply(
     }
   }
 
-  return { legs, games, totals, gameCompleted, finalDealGain };
+  return { legs, games, totals, gameCompleted };
 }
 
 export function scoreToLines(score: DealScore): ScoreLine[] {

@@ -3,7 +3,7 @@ import type { BoardSummary } from '../src/shared/protocol';
 import type { Rng } from '../src/engine/cards';
 import type { BoardState } from '../src/engine/types';
 import { RANK_NAMES, SUIT_SYMBOLS } from '../src/engine/types';
-import { createMatch, applyAuctionCall, applyCardPlay, currentBoard } from '../src/engine/match';
+import { createMatch, applyAuctionCall, applyCardPlay, applyClaim, applyConcede, currentBoard } from '../src/engine/match';
 import { auctionComplete, currentBidder } from '../src/engine/auction';
 import { applyPlay, createPlayState, legalCards } from '../src/engine/play';
 import { chooseBid } from '../src/wj/system';
@@ -70,6 +70,48 @@ function playBoard(seed: number): BoardState {
   return board;
 }
 
+function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede'): BoardState {
+  const rng = seededRng(seed);
+  let match = createMatch({ mode: 'single', startDealer: 'N', rng });
+  let board = currentBoard(match)!;
+  while (!auctionComplete(board.auction)) {
+    const seat = currentBidder(board.auction);
+    const choice = chooseBid({
+      hand: board.deal.hands[seat],
+      auction: board.auction,
+      seat,
+      difficulty: 'club',
+      rng
+    });
+    match = applyAuctionCall(match, seat, choice.call);
+    board = currentBoard(match)!;
+  }
+  while (board.status === 'play' && board.play?.status === 'playing' && board.play.tricks.length < tricks) {
+    const seat = board.play.currentPlayer;
+    const card = chooseCard(board.play, seat, { level: 'club' });
+    match = applyCardPlay(match, seat, card);
+    board = currentBoard(match)!;
+  }
+  if (finish === 'claim') {
+    match = applyClaim(match, board.play!.declarer, 8, true);
+  } else {
+    match = applyConcede(match, board.play!.openingLeader);
+  }
+  return currentBoard(match)!;
+}
+
+function reviewedCards(board: BoardState): number {
+  let replay = createPlayState(board.deal, board.play!.contract);
+  let reviewed = 0;
+  for (const trick of board.play!.tricks) {
+    for (const played of trick.cards) {
+      if (legalCards(replay, played.seat).length > 1) reviewed += 1;
+      replay = applyPlay(replay, played.seat, played.card);
+    }
+  }
+  return reviewed;
+}
+
 describe('match analysis', () => {
   it('reviews every card played with more than one legal choice', async () => {
     const board = playBoard(7);
@@ -132,16 +174,35 @@ describe('match analysis', () => {
     const board = playBoard(14);
     const analysis = await analyseMatch([toSummary(board)]);
     const item = analysis.boards[0]!.items.find(
-      (entry) => entry.trick === 4 && entry.seat === 'N' && entry.card.suit === 'D' && entry.card.rank === 9
+      (entry) => entry.trick === 6 && entry.seat === 'N' && entry.card.suit === 'D' && entry.card.rank === 9
     );
     expect(item).toBeDefined();
     expect(item!.bestCard.suit).toBe('D');
     expect(item!.bestCard.rank).toBe(14);
-    expect(item!.tricksLost).toBe(2);
-    expect(item!.verdict).toBe('blunder');
+    expect(item!.tricksLost).toBe(1);
+    expect(item!.verdict).toBe('mistake');
     expect(item!.reason.en).toContain('A♦');
     expect(item!.reason.en).toContain('9♦');
     expect(item!.reason.pl).toContain('A♦');
+  });
+
+  it('analyses a board that ended in an accepted claim', async () => {
+    const board = partialBoard(7, 4, 'claim');
+    expect(board.status).toBe('scored');
+    expect(board.play?.status).toBe('complete');
+    const analysis = await analyseMatch([toSummary(board)]);
+    expect(analysis.cardsReviewed).toBe(reviewedCards(board));
+    expect(analysis.cardsReviewed).toBeGreaterThan(0);
+    expect(analysis.boards[0]!.items.length).toBeGreaterThan(0);
+  });
+
+  it('analyses a board that ended in a concession', async () => {
+    const board = partialBoard(7, 4, 'concede');
+    expect(board.status).toBe('scored');
+    expect(board.play?.status).toBe('complete');
+    const analysis = await analyseMatch([toSummary(board)]);
+    expect(analysis.cardsReviewed).toBe(reviewedCards(board));
+    expect(analysis.cardsReviewed).toBeGreaterThan(0);
   });
 
   it('ignores boards without a completed play', async () => {

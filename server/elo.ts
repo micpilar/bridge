@@ -1,5 +1,4 @@
-import type { MatchState, Side } from '../src/engine/types';
-import type { Profile } from '../src/shared/protocol';
+import type { Side } from '../src/engine/types';
 
 export interface RatedPlayer {
   id: string;
@@ -30,23 +29,13 @@ export function computeTeamElo(players: RatedPlayer[], winner: Side | 'tie' | nu
   const nsAvg = (ns[0]!.rating + ns[1]!.rating) / 2;
   const ewAvg = (ew[0]!.rating + ew[1]!.rating) / 2;
   const nsExpected = expectedScore(nsAvg, ewAvg);
-  const actual = winner === 'NS' ? 1 : winner === 'EW' ? 0 : 0.5;
+  const actualFor = (side: Side): number =>
+    winner === 'tie' || winner === null ? 0.5 : winner === side ? 1 : 0;
   const updates: EloUpdate[] = [];
   for (const player of players) {
     const expected = player.side === 'NS' ? nsExpected : 1 - nsExpected;
-    const delta = Math.round(kFactor(player.gamesRated) * (actual - expected));
+    const delta = Math.round(kFactor(player.gamesRated) * (actualFor(player.side) - expected));
     updates.push({ id: player.id, delta, rated: true });
   }
   return updates;
-}
-
-export function ratedPlayersFromProfiles(
-  match: MatchState,
-  seats: Record<Side, [Profile | null, Profile | null]>,
-  accountIds: Partial<Record<Side, [string | null, string | null]>>
-): RatedPlayer[] {
-  void match;
-  void seats;
-  void accountIds;
-  return [];
 }

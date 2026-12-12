@@ -28,7 +28,7 @@ import { sideOf } from '../src/engine/cards';
 import { alertFor, chooseBid, suggestBids } from '../src/wj/system';
 import { chooseCard } from '../src/bots/play';
 import { hintCards } from '../src/bots/hints';
-import { ACHIEVEMENTS } from '../src/shared/achievements';
+import { ACHIEVEMENTS, achievementCodesForMatch } from '../src/shared/achievements';
 import { controllerForSeat } from '../src/shared/controller';
 import { sortPublicPlayers } from '../src/shared/players';
 import type {
@@ -38,6 +38,7 @@ import type {
   GameView,
   HintView,
   PlayerEntry,
+  Profile,
   RoomSummary,
   RoomView,
   RoomVisibility,
@@ -48,7 +49,7 @@ import type {
 } from '../src/shared/protocol';
 import type { DefaultEventsMap } from 'socket.io';
 import {
-  applyEloUpdates,
+  applyRatedGame,
   awardAchievements,
   ensureProfile,
   gameHistory,
@@ -92,7 +93,6 @@ interface Room {
   visibility: RoomVisibility;
   scoringMode: ScoringMode;
   botLevel: BotLevel;
-  hostKey: string;
   hostName: string;
   status: 'lobby' | 'playing' | 'finished';
   createdAt: number;
@@ -108,11 +108,14 @@ interface Room {
   timer: ReturnType<typeof setTimeout> | null;
   auctionDeadline: number | null;
   playDeadline: number | null;
+  claimDeadline: number | null;
   /** Human seats ready to deal the next board. */
   readySeats: Set<Seat>;
   /** Seats that accepted the claim currently on the table. */
   claimAccepted: Set<Seat>;
   finalized: boolean;
+  finalizing: boolean;
+  finalizeAttempts: number;
 }
 
 interface RoomCreatePayload {
@@ -174,10 +177,33 @@ export class RoomManager {
   private io: TypedServer;
   private presence = new Map<string, Set<string>>();
   private presenceRevision = 0;
+  private profileCache: { at: number; profiles: Profile[] } | null = null;
+  private profileCachePromise: Promise<Profile[]> | null = null;
+  private presenceBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
+  private socketActions = new Map<string, { count: number; resetAt: number }>();
 
   constructor(io: TypedServer) {
     this.io = io;
     setInterval(() => this.sweep(), 60_000);
+  }
+
+  /** Simple per-socket token bucket for abuse-prone actions. */
+  private rateLimited(socket: TypedSocket, action: string, limit: number, windowMs: number): boolean {
+    const current = now();
+    if (this.socketActions.size > 5_000) {
+      for (const [key, entry] of this.socketActions) {
+        if (entry.resetAt <= current) this.socketActions.delete(key);
+      }
+    }
+    const key = `${socket.id}:${action}`;
+    const entry = this.socketActions.get(key);
+    if (!entry || entry.resetAt <= current) {
+      this.socketActions.set(key, { count: 1, resetAt: current + windowMs });
+      return false;
+    }
+    if (entry.count >= limit) return true;
+    entry.count += 1;
+    return false;
   }
 
   private roomOf(socket: TypedSocket): Room | null {
@@ -219,8 +245,9 @@ export class RoomManager {
       visibility: room.visibility,
       status: room.status,
       hostName: room.hostName,
-      players: 4,
+      players: occupied,
       humans: humanSeats,
+      openSeats: Math.max(0, humanSeats - occupied),
       spectators: room.spectators.size,
       scoringMode: room.scoringMode,
       createdAt: room.createdAt
@@ -270,10 +297,22 @@ export class RoomManager {
         ? [...(board.play?.hands[viewerSeat] ?? board.deal.hands[viewerSeat] ?? [])]
         : [];
     const dummySeat = board.play?.dummy ?? null;
-    const dummyHand = dummySeat ? [...(board.play?.hands[dummySeat] ?? [])] : [];
+    const leadPlayed = Boolean(
+      board.play && (board.play.tricks.length > 0 || board.play.currentTrick.length > 0)
+    );
     const playingDeclarerHand = board.play
       ? this.viewerPlaysDeclarerHand(room, board.play, viewerSeat)
       : false;
+    const dummyVisible =
+      Boolean(dummySeat) &&
+      Boolean(
+        board.play &&
+          (leadPlayed ||
+            viewerSeat === board.play.declarer ||
+            viewerSeat === board.play.dummy ||
+            playingDeclarerHand)
+      );
+    const dummyHand = dummyVisible && dummySeat ? [...(board.play?.hands[dummySeat] ?? [])] : [];
     const declarerHand = playingDeclarerHand && board.play
       ? [...(board.play.hands[board.play.declarer] ?? [])]
       : [];
@@ -350,7 +389,6 @@ export class RoomManager {
       games: match.games,
       winner: match.winner,
       boardsPlayed: match.boards.filter((board) => board.status === 'scored').length,
-      chicagoVulnerabilities: match.chicagoVulnerabilities,
       boards: match.boards.map((board) => ({
         index: board.index,
         boardNumber: board.deal.boardNumber,
@@ -409,7 +447,6 @@ export class RoomManager {
       scoringMode: room.scoringMode,
       botLevel: room.botLevel,
       status: room.status,
-      hostKey: room.hostKey,
       hostName: room.hostName,
       seats: this.sanitizedSeats(room),
       spectators: room.spectators.size,
@@ -419,6 +456,7 @@ export class RoomManager {
       selfKey: socket.data.playerKey,
       auctionDeadline: room.auctionDeadline,
       playDeadline: room.playDeadline,
+      claimDeadline: room.claimDeadline,
       readySeats: [...room.readySeats],
       createdAt: room.createdAt
     };
@@ -448,6 +486,9 @@ export class RoomManager {
   }
 
   createRoom(socket: TypedSocket, payload: RoomCreatePayload): { ok: true; code: string } | { ok: false; error: string } {
+    if (this.rateLimited(socket, 'create', 5, 60_000)) {
+      return { ok: false, error: 'Too many tables created. Try again in a minute.' };
+    }
     if (socket.data.roomCode) this.leaveRoom(socket);
     const seats = payload.seats;
     if (!SEATS.some((seat) => seats[seat] === 'human')) {
@@ -462,7 +503,6 @@ export class RoomManager {
       visibility: payload.visibility === 'private' ? 'private' : 'public',
       scoringMode: payload.scoringMode,
       botLevel,
-      hostKey: socket.data.playerKey,
       hostName: socket.data.displayName,
       status: 'lobby',
       createdAt: now(),
@@ -482,9 +522,12 @@ export class RoomManager {
       timer: null,
       auctionDeadline: null,
       playDeadline: null,
+      claimDeadline: null,
       readySeats: new Set(),
       claimAccepted: new Set(),
-      finalized: false
+      finalized: false,
+      finalizing: false,
+      finalizeAttempts: 0
     };
     let hostSeat: Seat | null = null;
     const usedBotNames: string[] = [];
@@ -511,11 +554,22 @@ export class RoomManager {
     this.systemChat(room, `${socket.data.displayName} opened the table.`, `${socket.data.displayName} otwiera stół.`);
     this.broadcast(room);
     this.sendLobbyList();
-    void this.broadcastPresence();
+    this.schedulePresenceBroadcast();
 
     if (payload.solo) {
       const started = this.startRoom(room, socket);
-      if (!started.ok) return { ok: false, error: started.error ?? 'Could not start the match.' };
+      if (!started.ok) {
+        this.destroyRoom(room);
+        socket.data.roomCode = undefined;
+        socket.data.seat = undefined;
+        socket.data.spectator = undefined;
+        room.members.delete(socket.id);
+        socket.leave(`room:${room.code}`);
+        socket.emit('room:left');
+        this.sendLobbyList();
+        this.schedulePresenceBroadcast();
+        return { ok: false, error: started.error ?? 'Could not start the match.' };
+      }
     }
     return { ok: true, code };
   }
@@ -525,6 +579,9 @@ export class RoomManager {
     codeInput: string,
     spectator: boolean
   ): { ok: true; code: string } | { ok: false; error: string } {
+    if (this.rateLimited(socket, 'join', 20, 60_000)) {
+      return { ok: false, error: 'Too many join attempts. Try again in a minute.' };
+    }
     const code = codeInput.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) return { ok: false, error: 'Room not found.' };
@@ -576,7 +633,7 @@ export class RoomManager {
     );
     this.broadcast(room);
     this.sendLobbyList();
-    void this.broadcastPresence();
+    this.schedulePresenceBroadcast();
     return { ok: true, code };
   }
 
@@ -628,7 +685,7 @@ export class RoomManager {
         this.destroyRoom(room);
         socket.emit('room:left');
         this.sendLobbyList();
-        void this.broadcastPresence();
+        this.schedulePresenceBroadcast();
         return;
       }
     } else {
@@ -639,22 +696,28 @@ export class RoomManager {
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
     this.sendLobbyList();
-    void this.broadcastPresence();
+    this.schedulePresenceBroadcast();
     socket.emit('room:left');
   }
 
   private reassignHost(room: Room): void {
     const current = SEATS.find((seat) => room.seats[seat].isHost);
     if (current) {
-      const seat = room.seats[current];
-      if (seat.playerKey && (seat.connected || room.status !== 'lobby')) return;
+      const currentSeat = room.seats[current];
+      if (currentSeat.connected) return;
+      // In the lobby a disconnected player's seat is reserved for a reconnect,
+      // so the host title waits for them. Mid-match the table needs a host who
+      // is actually present, otherwise rematch/next controls are dead.
+      if (room.status === 'lobby' && currentSeat.playerKey) return;
     }
-    const next = SEATS.find((seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey && room.seats[seat].connected) ??
-      SEATS.find((seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey);
+    const next =
+      SEATS.find((seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey && room.seats[seat].connected) ??
+      (room.status === 'lobby'
+        ? SEATS.find((seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey)
+        : undefined);
     if (!next) return;
     for (const seat of SEATS) room.seats[seat].isHost = false;
     room.seats[next].isHost = true;
-    room.hostKey = room.seats[next].playerKey!;
     room.hostName = room.seats[next].name ?? room.hostName;
   }
 
@@ -664,6 +727,9 @@ export class RoomManager {
   }
 
   disconnect(socket: TypedSocket): void {
+    for (const key of this.socketActions.keys()) {
+      if (key.startsWith(`${socket.id}:`)) this.socketActions.delete(key);
+    }
     const room = this.roomOf(socket);
     if (room) {
       const member = room.members.get(socket.id);
@@ -719,12 +785,14 @@ export class RoomManager {
     if (target.playerKey) return { ok: false, error: 'That seat is taken.' };
     const member = room.members.get(socket.id);
     if (!member) return { ok: false, error: 'Not in this room.' };
+    const wasHost = member.seat ? room.seats[member.seat].isHost : false;
     if (member.seat) {
       const old = room.seats[member.seat];
       old.playerKey = null;
       old.accountId = null;
       old.name = '';
       old.connected = false;
+      old.isHost = false;
       old.socketIds.delete(socket.id);
     }
     target.playerKey = socket.data.playerKey;
@@ -732,6 +800,10 @@ export class RoomManager {
     target.name = socket.data.displayName;
     target.connected = true;
     target.socketIds.add(socket.id);
+    if (wasHost) {
+      target.isHost = true;
+      room.hostName = socket.data.displayName;
+    }
     member.seat = seat;
     member.spectator = false;
     room.spectators.delete(socket.id);
@@ -756,8 +828,13 @@ export class RoomManager {
     }
     const target = room.seats[seat];
     if (seat === hostSeat && kind !== 'human') return { ok: false, error: 'You cannot remove your own seat.' };
-    if (target.playerKey && target.playerKey !== socket.data.playerKey) {
-      return { ok: false, error: 'That seat is occupied by another player.' };
+    if (target.playerKey) {
+      if (kind !== 'human') {
+        return { ok: false, error: 'That seat is occupied by a player.' };
+      }
+      // Keeping an occupied seat as human is a no-op; replacing the config
+      // would orphan the member attached to it.
+      return { ok: true };
     }
     if (kind === 'empty') {
       room.seats[seat] = emptySeat();
@@ -797,13 +874,28 @@ export class RoomManager {
     room.readySeats.clear();
     room.claimAccepted.clear();
     room.finalized = false;
+    room.finalizing = false;
+    room.finalizeAttempts = 0;
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     const scoringPl = room.scoringMode === 'rubber' ? 'Rober' : room.scoringMode === 'single' ? 'Jedno rozdanie' : 'Chicago';
     this.systemChat(room, `The match has started — ${room.scoringMode} scoring.`, `Mecz rozpoczęty — punktacja: ${scoringPl}.`);
     this.broadcast(room);
     this.schedule(room);
     return { ok: true };
+  }
+
+  private announcePassedOut(room: Room, boardIndex: number, callsBefore: number): void {
+    if (!room.match || callsBefore < 3) return;
+    const board = currentBoard(room.match);
+    if (!board || board.index !== boardIndex) return;
+    if (board.status !== 'auction' || board.auction.calls.length !== 0) return;
+    this.systemChat(
+      room,
+      'Everyone passed — the board is redealt with the same dealer.',
+      'Wszyscy spasowali — rozdanie jest powtarzane z tym samym rozdającym.'
+    );
   }
 
   call(socket: TypedSocket, call: Call): { ok: boolean; error?: string } {
@@ -815,6 +907,8 @@ export class RoomManager {
     if (!board || board.status !== 'auction') return { ok: false, error: 'Auction is closed.' };
     if (currentBidder(board.auction) !== seat) return { ok: false, error: 'It is not your turn.' };
     if (!isCallLegal(board.auction, call)) return { ok: false, error: 'Illegal call.' };
+    const boardIndex = board.index;
+    const callsBefore = board.auction.calls.length;
     try {
       const hand = board.deal.hands[seat];
       const meta = alertFor(
@@ -831,6 +925,7 @@ export class RoomManager {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Could not apply the call.' };
     }
+    this.announcePassedOut(room, boardIndex, callsBefore);
     room.updatedAt = now();
     this.broadcast(room);
     this.schedule(room);
@@ -839,8 +934,7 @@ export class RoomManager {
 
   playCard(
     socket: TypedSocket,
-    card: Card,
-    _asDummy = false
+    card: Card
   ): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
@@ -891,6 +985,7 @@ export class RoomManager {
     this.clearTimer(room);
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     this.broadcast(room);
     this.schedule(room);
     return { ok: true };
@@ -970,15 +1065,23 @@ export class RoomManager {
     if (!play || play.status !== 'claim' || !play.claim) return;
     if (play.claim.by === seat) return;
     if (room.seats[seat].connected || room.claimAccepted.has(seat)) return;
-    room.match = resolveClaim(room.match, false);
-    room.claimAccepted.clear();
-    room.updatedAt = now();
-    this.schedule(room);
-    this.systemChat(
+    this.withdrawClaim(
       room,
       'The claim was withdrawn because a player left the table.',
       'Roszczenie zostało wycofane, ponieważ gracz opuścił stół.'
     );
+  }
+
+  private withdrawClaim(room: Room, text: string, textPl: string): void {
+    if (!room.match) return;
+    const play = currentBoard(room.match)?.play;
+    if (!play || play.status !== 'claim' || !play.claim) return;
+    room.match = resolveClaim(room.match, false);
+    room.claimAccepted.clear();
+    room.updatedAt = now();
+    this.systemChat(room, text, textPl);
+    this.broadcast(room);
+    this.schedule(room);
   }
 
   private applyClaimResponse(room: Room, seat: Seat, accept: boolean): void {
@@ -1018,9 +1121,35 @@ export class RoomManager {
     return { ok: true };
   }
 
+  /** Update a connected player's table name without forcing a reconnect. */
+  rename(socket: TypedSocket, displayName: string): { ok: boolean; error?: string } {
+    if (this.rateLimited(socket, 'rename', 10, 60_000)) {
+      return { ok: false, error: 'Too many name changes. Try again in a minute.' };
+    }
+    const clean = displayName.trim().replace(/\s+/g, ' ').slice(0, 28);
+    if (!clean) return { ok: false, error: 'Enter a display name.' };
+    socket.data.displayName = clean;
+    const room = this.roomOf(socket);
+    if (!room) return { ok: true };
+    const member = room.members.get(socket.id);
+    if (member) member.name = clean;
+    for (const seat of SEATS) {
+      const config = room.seats[seat];
+      if (config.kind !== 'human') continue;
+      if (config.playerKey === socket.data.playerKey) config.name = clean;
+      if (config.isHost) room.hostName = config.name || clean;
+    }
+    this.broadcast(room);
+    return { ok: true };
+  }
+
   chat(socket: TypedSocket, text: string, emote = false): void {
     const room = this.roomOf(socket);
     if (!room) return;
+    if (this.rateLimited(socket, 'chat', 15, 10_000)) {
+      socket.emit('room:error', { code: 'rate_limited', message: 'You are sending messages too quickly.' });
+      return;
+    }
     const clean = text.trim().replace(/\s+/g, ' ').slice(0, 220);
     if (!clean) return;
     const member = room.members.get(socket.id);
@@ -1040,6 +1169,9 @@ export class RoomManager {
   }
 
   hint(socket: TypedSocket): HintView {
+    if (this.rateLimited(socket, 'hint', 12, 60_000)) {
+      return { suggestions: [], message: 'Hints are cooling down. Try again in a minute.' };
+    }
     const room = this.roomOf(socket);
     if (!room || !room.match) return { suggestions: [] };
     const seat = this.seatOfMember(room, socket);
@@ -1053,7 +1185,7 @@ export class RoomManager {
           hand: board.deal.hands[seat],
           auction: board.auction,
           seat,
-          difficulty: 'expert',
+          difficulty: room.botLevel,
           rng: Math.random
         }).slice(0, 4)
       };
@@ -1063,7 +1195,7 @@ export class RoomManager {
       if (seat !== this.controllerFor(room, play, play.currentPlayer)) {
         return { suggestions: [], message: 'Wait for your turn.' };
       }
-      const cards = hintCards(play, play.currentPlayer, 'expert');
+      const cards = hintCards(play, play.currentPlayer, room.botLevel);
       return {
         suggestions: [],
         cards: cards.map((item) => ({
@@ -1118,14 +1250,18 @@ export class RoomManager {
     room.readySeats.clear();
     room.claimAccepted.clear();
     room.finalized = false;
+    room.finalizing = false;
+    room.finalizeAttempts = 0;
     room.chat = [];
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     this.clearTimer(room);
     const started = this.startRoom(room, socket);
     if (!started.ok) {
       this.systemChat(room, 'The table is ready for a rematch.', 'Stół jest gotowy do rewanżu.');
       this.broadcast(room);
+      return { ok: false, error: started.error ?? 'Could not start the rematch.' };
     }
     return { ok: true };
   }
@@ -1142,6 +1278,7 @@ export class RoomManager {
     room.claimAccepted.clear();
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     if (room.match.status === 'finished') {
       this.finishRoom(room);
       return;
@@ -1161,6 +1298,7 @@ export class RoomManager {
     this.clearTimer(room);
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     if (room.status !== 'playing' || !room.match) return;
     const board = currentBoard(room.match);
     if (!board) return;
@@ -1197,7 +1335,26 @@ export class RoomManager {
         );
         if (bot) {
           room.timer = setTimeout(() => this.botRespondToClaim(room, bot), 420 + Math.random() * 430);
+          return;
         }
+        const pendingHumans = this.claimResponders(room, play).filter(
+          (seat) => room.seats[seat].kind === 'human' && !room.claimAccepted.has(seat)
+        );
+        if (pendingHumans.length === 0) return;
+        // A silent responder must not freeze the table. Use the same clock as
+        // a turn; a disconnected responder gets the shorter reconnect window.
+        const allConnected = pendingHumans.every((seat) => room.seats[seat].connected);
+        const delay = allConnected ? 45_000 : 12_000;
+        room.claimDeadline = now() + delay;
+        room.timer = setTimeout(
+          () =>
+            this.withdrawClaim(
+              room,
+              'The claim was withdrawn because not everyone answered in time.',
+              'Roszczenie zostało wycofane, ponieważ nie wszyscy odpowiedzieli na czas.'
+            ),
+          delay
+        );
         return;
       }
       if (play.status !== 'playing') return;
@@ -1221,6 +1378,8 @@ export class RoomManager {
     if (room.status !== 'playing' || !room.match) return;
     const board = currentBoard(room.match);
     if (!board || board.status !== 'auction' || currentBidder(board.auction) !== seat) return;
+    const boardIndex = board.index;
+    const callsBefore = board.auction.calls.length;
     const config = room.seats[seat];
     try {
       const suggestion = chooseBid({
@@ -1242,6 +1401,7 @@ export class RoomManager {
         // The state changed; ignore.
       }
     }
+    this.announcePassedOut(room, boardIndex, callsBefore);
     this.broadcast(room);
     this.schedule(room);
   }
@@ -1288,12 +1448,15 @@ export class RoomManager {
     if (room.status !== 'playing' || !room.match) return;
     const board = currentBoard(room.match);
     if (!board || board.status !== 'auction' || currentBidder(board.auction) !== seat) return;
+    const boardIndex = board.index;
+    const callsBefore = board.auction.calls.length;
     try {
       room.match = applyAuctionCall(room.match, seat, { type: 'pass' }, {
         alert: false,
         explanation: 'Pass — automatic after the time limit.',
         explanationPl: 'Pas — automatycznie po upływie czasu.'
       });
+      this.announcePassedOut(room, boardIndex, callsBefore);
       this.broadcast(room);
       this.schedule(room);
     } catch {
@@ -1321,76 +1484,97 @@ export class RoomManager {
 
   private finishRoom(room: Room): void {
     if (!room.match) return;
+    if (room.status === 'finished' && room.finalized) return;
     room.status = 'finished';
     room.match.status = 'finished';
     room.undo = null;
     room.auctionDeadline = null;
     room.playDeadline = null;
+    room.claimDeadline = null;
     this.clearTimer(room);
     this.systemChat(room, 'The match is complete.', 'Mecz zakończony.');
-    if (!room.finalized) {
-      room.finalized = true;
-      void this.finalizeRatings(room);
-    }
+    if (!room.finalized && !room.finalizing) void this.finalizeRatings(room);
     this.broadcast(room);
     this.sendLobbyList();
   }
 
   private async finalizeRatings(room: Room): Promise<void> {
-    if (!room.match || !supabaseConfigured) return;
-    const allHuman = SEATS.every((seat) => room.seats[seat].kind === 'human');
-    const allOnlineAccounts = SEATS.every((seat) => Boolean(room.seats[seat].accountId));
-    if (!allHuman || !allOnlineAccounts) {
-      await this.awardCasualAchievements(room);
-      return;
-    }
-    if (room.match.mode !== 'chicago' && room.match.mode !== 'rubber') return;
+    if (!room.match || room.finalizing || room.finalized) return;
+    room.finalizing = true;
+    try {
+      if (!supabaseConfigured) {
+        room.finalized = true;
+        return;
+      }
+      const allHuman = SEATS.every((seat) => room.seats[seat].kind === 'human');
+      const allOnlineAccounts = SEATS.every((seat) => Boolean(room.seats[seat].accountId));
+      if (!allHuman || !allOnlineAccounts) {
+        await this.awardCasualAchievements(room);
+        room.finalized = true;
+        return;
+      }
+      if (room.match.mode !== 'chicago' && room.match.mode !== 'rubber') {
+        await this.awardCasualAchievements(room);
+        room.finalized = true;
+        return;
+      }
 
-    const players = [];
-    for (const seat of SEATS) {
-      const accountId = room.seats[seat].accountId!;
-      const profile = await getProfile(accountId);
-      if (!profile) return;
-      players.push({
-        id: profile.id,
-        rating: profile.rating,
-        gamesRated: profile.gamesRated,
-        side: sideOf(seat)
+      const players = [];
+      for (const seat of SEATS) {
+        const accountId = room.seats[seat].accountId!;
+        const profile = await getProfile(accountId);
+        if (!profile) throw new Error(`Missing profile ${accountId}`);
+        players.push({
+          id: profile.id,
+          rating: profile.rating,
+          gamesRated: profile.gamesRated,
+          side: sideOf(seat)
+        });
+      }
+      const updates = computeTeamElo(players, room.match.winner);
+      const deltas: Record<string, number> = {};
+      for (const update of updates) deltas[update.id] = update.delta;
+      const playerIds = players.map((player) => player.id);
+      await applyRatedGame({
+        gameId: room.match.id,
+        mode: room.match.mode,
+        scores: room.match.scores,
+        winner: room.match.winner,
+        playerIds,
+        deltas,
+        updates
       });
-    }
-    const updates = computeTeamElo(players, room.match.winner);
-    await applyEloUpdates(updates);
-    const deltas: Record<string, number> = {};
-    for (const update of updates) deltas[update.id] = update.delta;
-    const playerIds = players.map((player) => player.id);
-    await recordGameHistory(
-      room.match.id,
-      room.match.mode,
-      room.match.scores,
-      room.match.winner,
-      playerIds,
-      deltas
-    );
-    for (const seat of SEATS) {
-      const accountId = room.seats[seat].accountId!;
-      const codes = await this.matchAchievements(room, sideOf(seat));
-      codes.push('first_game');
-      if (room.match.winner === sideOf(seat)) codes.push('first_win');
-      if (room.match.winner !== 'tie') codes.push('rated_game');
-      const profile = await getProfile(accountId);
-      if (profile && profile.gamesRated >= 10) codes.push('regular');
-      const newly = await awardAchievements(accountId, codes);
-      for (const target of this.membersOf(room)) {
-        if (target.data.accountId !== accountId) continue;
-        if (profile) target.emit('profile:update', profile);
-        for (const code of newly) {
-          const achievement = ACHIEVEMENTS.find((entry) => entry.code === code);
-          if (achievement) target.emit('achievement:earned', achievement);
+      for (const seat of SEATS) {
+        const accountId = room.seats[seat].accountId!;
+        const codes = await this.matchAchievements(room, sideOf(seat));
+        codes.push('first_game', 'rated_game');
+        if (room.match.winner === sideOf(seat)) codes.push('first_win');
+        const profile = await getProfile(accountId);
+        if (profile && profile.gamesRated >= 10) codes.push('regular');
+        const newly = await awardAchievements(accountId, codes);
+        for (const target of this.membersOf(room)) {
+          if (target.data.accountId !== accountId) continue;
+          if (profile) target.emit('profile:update', profile);
+          for (const code of newly) {
+            const achievement = ACHIEVEMENTS.find((entry) => entry.code === code);
+            if (achievement) target.emit('achievement:earned', achievement);
+          }
         }
       }
+      room.finalized = true;
+      this.broadcast(room);
+      this.schedulePresenceBroadcast();
+    } catch (error) {
+      room.finalizeAttempts += 1;
+      console.error('[ratings] finalization failed', room.code, error);
+      if (room.finalizeAttempts < 3 && this.rooms.get(room.code) === room) {
+        setTimeout(() => {
+          void this.finalizeRatings(room);
+        }, 2_000 * room.finalizeAttempts);
+      }
+    } finally {
+      room.finalizing = false;
     }
-    this.broadcast(room);
-    void this.broadcastPresence();
   }
 
   private async awardCasualAchievements(room: Room): Promise<void> {
@@ -1411,21 +1595,9 @@ export class RoomManager {
     }
   }
 
-  private async matchAchievements(room: Room, side: Side): Promise<string[]> {
+  private matchAchievements(room: Room, side: Side): string[] {
     if (!room.match) return [];
-    const codes: string[] = [];
-    for (const board of room.match.boards) {
-      if (!board.result || !board.result.contract) continue;
-      if (board.result.made && sideOf(board.result.contract.declarer) === side) {
-        if (board.result.contract.level >= 6) codes.push('slam');
-        if (board.result.contract.doubled > 0) codes.push('doubled_game');
-      }
-    }
-    if (room.match.winner === side) {
-      const other = side === 'NS' ? 'EW' : 'NS';
-      if (room.match.scores[other] === 0) codes.push('shutout');
-    }
-    return codes;
+    return achievementCodesForMatch(room.match, side);
   }
 
   hintBid(socket: TypedSocket): HintView {
@@ -1445,7 +1617,19 @@ export class RoomManager {
       this.presence.set(accountId, sockets);
     }
     sockets.add(socket.id);
-    void this.broadcastPresence();
+    this.schedulePresenceBroadcast();
+  }
+
+  /** Cheap keepalive: refresh the socket's presence without a directory scan. */
+  touchPresence(socket: TypedSocket): void {
+    const accountId = socket.data.accountId;
+    if (!accountId) return;
+    let sockets = this.presence.get(accountId);
+    if (!sockets) {
+      sockets = new Set();
+      this.presence.set(accountId, sockets);
+    }
+    sockets.add(socket.id);
   }
 
   private unregisterPresence(socket: TypedSocket): void {
@@ -1455,13 +1639,27 @@ export class RoomManager {
     if (!sockets) return;
     sockets.delete(socket.id);
     if (sockets.size === 0) this.presence.delete(accountId);
-    void this.broadcastPresence();
+    this.schedulePresenceBroadcast();
   }
 
   /** The whole player directory, enriched with live presence. */
   async listPlayers(): Promise<PlayerEntry[]> {
     if (!supabaseConfigured) return [];
-    const profiles = await publicProfiles();
+    let profiles: Profile[];
+    const cached = this.profileCache;
+    if (cached && now() - cached.at < 60_000) {
+      profiles = cached.profiles;
+    } else if (this.profileCachePromise) {
+      profiles = await this.profileCachePromise;
+    } else {
+      this.profileCachePromise = publicProfiles();
+      try {
+        profiles = await this.profileCachePromise;
+        this.profileCache = { at: now(), profiles };
+      } finally {
+        this.profileCachePromise = null;
+      }
+    }
     return sortPublicPlayers(profiles.map((profile) => {
       const room = this.roomOfAccount(profile.id);
       return {
@@ -1476,6 +1674,19 @@ export class RoomManager {
         inPrivateRoom: room?.visibility === 'private'
       };
     }));
+  }
+
+  /** Called after a profile edit so the directory does not serve stale data. */
+  invalidateProfileCache(): void {
+    this.profileCache = null;
+  }
+
+  private schedulePresenceBroadcast(): void {
+    if (!supabaseConfigured || this.presenceBroadcastTimer) return;
+    this.presenceBroadcastTimer = setTimeout(() => {
+      this.presenceBroadcastTimer = null;
+      this.schedulePresenceBroadcast();
+    }, 250);
   }
 
   private async broadcastPresence(): Promise<void> {
@@ -1498,6 +1709,9 @@ export class RoomManager {
   }
 
   sendInvite(socket: TypedSocket, playerId: string, code: string): { ok: boolean; error?: string } {
+    if (this.rateLimited(socket, 'invite', 10, 60_000)) {
+      return { ok: false, error: 'You are sending invitations too quickly.' };
+    }
     const room = this.rooms.get(code);
     if (!room) return { ok: false, error: 'Room not found.' };
     if (!room.members.has(socket.id)) return { ok: false, error: 'Not in this room.' };
@@ -1516,17 +1730,23 @@ export class RoomManager {
         roomName: room.name
       });
     }
-    this.chat(socket, 'Invited a player to the table.', true);
+    this.systemChat(
+      room,
+      `${socket.data.displayName} invited a player to the table.`,
+      `${socket.data.displayName} zaprosił gracza do stołu.`
+    );
     return { ok: true };
   }
 
   private sweep(): void {
     const cutoffLobby = now() - 45 * 60 * 1000;
     const cutoffFinished = now() - 2 * 60 * 60 * 1000;
+    const cutoffPlaying = now() - 2 * 60 * 60 * 1000;
     for (const room of [...this.rooms.values()]) {
       const empty = room.members.size === 0;
       if (!empty) continue;
       if (room.status === 'lobby' && room.updatedAt < cutoffLobby) this.destroyRoom(room);
+      if (room.status === 'playing' && room.updatedAt < cutoffPlaying) this.destroyRoom(room);
       if (room.status === 'finished' && room.updatedAt < cutoffFinished) this.destroyRoom(room);
     }
   }

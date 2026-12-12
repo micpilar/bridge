@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type Lang = 'en' | 'pl';
 
@@ -12,10 +12,17 @@ const I18nContext = createContext<I18nValue | null>(null);
 
 const LANG_KEY = 'bridge.lang';
 
-function initialLang(): Lang {
+function storedLang(): Lang | null {
   const stored = localStorage.getItem(LANG_KEY);
-  if (stored === 'en' || stored === 'pl') return stored;
+  return stored === 'en' || stored === 'pl' ? stored : null;
+}
+
+function systemLang(): Lang {
   return navigator.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
+}
+
+function initialLang(): Lang {
+  return storedLang() ?? systemLang();
 }
 
 let activeLang: Lang = initialLang();
@@ -30,16 +37,29 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     activeLang = lang;
     document.documentElement.lang = lang;
-    localStorage.setItem(LANG_KEY, lang);
   }, [lang]);
+
+  useEffect(() => {
+    const onChange = () => {
+      // An explicit choice wins; follow the browser only until the user picks.
+      if (!storedLang()) setLangState(systemLang());
+    };
+    window.addEventListener('languagechange', onChange);
+    return () => window.removeEventListener('languagechange', onChange);
+  }, []);
+
+  const setLang = useCallback((next: Lang) => {
+    localStorage.setItem(LANG_KEY, next);
+    setLangState(next);
+  }, []);
 
   const value = useMemo<I18nValue>(
     () => ({
       lang,
-      setLang: setLangState,
+      setLang,
       t: (en, pl) => (lang === 'pl' ? pl : en)
     }),
-    [lang]
+    [lang, setLang]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

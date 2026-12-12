@@ -32,6 +32,7 @@ export function RoomPage() {
       return;
     }
     if (connection !== 'online') {
+      attempted.current = '';
       setState('joining');
       return;
     }

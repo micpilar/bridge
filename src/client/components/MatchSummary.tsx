@@ -24,7 +24,7 @@ import type {
 import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
-import { callLabel, contractLabel, cn, scoringLabel, sideLabel } from '../lib';
+import { callLabel, contractLabel, cn, scoringLabel, sideLabel, viewerIsHost } from '../lib';
 
 function playedCardLabel(card: Card): string {
   return `${RANK_NAMES[card.rank]}${SUIT_SYMBOLS[card.suit]}`;
@@ -221,8 +221,8 @@ function MatchAnalysisPanel({ room }: { room: RoomView }) {
             <p className="text-[0.86rem] font-extrabold">{t('Match analysis', 'Analiza meczu')}</p>
             <p className="mt-0.5 max-w-2xl text-[0.66rem] leading-relaxed faint">
               {t(
-                'A card-by-card review of the deal. Every played card is checked with a double-dummy solver; only choices that cost a trick are listed.',
-                'Przegląd rozgrywki karta po karcie. Każda zagrana karta jest sprawdzana solverem z otwartymi kartami; wymieniamy tylko wybory, które kosztowały lewę.'
+                'A card-by-card review of the deal. Every card played with a real choice is checked with a double-dummy solver; forced cards are skipped, and only choices that cost a trick are listed.',
+                'Przegląd rozgrywki karta po karcie. Każda karta zagrana przy realnym wyborze jest sprawdzana solverem z otwartymi kartami; karty wymuszone są pomijane, a wymieniamy tylko wybory, które kosztowały lewę.'
               )}
             </p>
           </div>
@@ -324,7 +324,7 @@ export function MatchSummary({ room }: { room: RoomView }) {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
-  const isHost = room.hostKey === room.selfKey;
+  const isHost = viewerIsHost(room);
   const game = room.game;
   if (!game) return null;
   const winner = game.winner;

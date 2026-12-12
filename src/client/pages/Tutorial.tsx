@@ -110,8 +110,8 @@ export function TutorialPage() {
               ))}
             </div>
             <div className="wj-note">
-              <strong className="text-[var(--ink)]">{t('Your seat rotates to the bottom.', 'Twoje miejsce jest zawsze na dole.')}</strong>{' '}
-              {t('The table always draws you at the bottom, partner at the top, opponents left and right — whichever compass seat you hold.', 'Stół zawsze rysuje Cię na dole, partnera na górze, przeciwników po bokach — niezależnie od tego, które miejsce zajmujesz.')}
+              <strong className="text-[var(--ink)]">{t('The table usually draws you at the bottom.', 'Stół zwykle rysuje Cię na dole.')}</strong>{' '}
+              {t('Partner sits at the top and opponents left and right. In a human-dummy takeover the table anchors on the declaring side, and spectators watch from the South seat.', 'Partner siedzi na górze, przeciwnicy po bokach. Przy przejęciu rozgrywki przez człowieka-wistującego stół jest zakotwiczony po stronie rozgrywającego, a widzowie obserwują z miejsca South.')}
             </div>
           </Section>
 
@@ -159,8 +159,8 @@ export function TutorialPage() {
           <Section id="wj" kicker={t('System reference', 'Dokumentacja systemu')} title={t('The WJ Mini chart', 'Tabela WJ Mini')} icon={BookOpen}>
             <p className="text-[0.88rem] leading-relaxed muted">
               {t(
-                'The engine implements the WJ Mini chart from the supplied PDF. The summary below is the practical version; the game’s hint engine contains the full branching logic. If a sequence is not defined, the engine plays natural standard bridge and says so rather than inventing a convention.',
-                'Silnik realizuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, silnik gra naturalnym standardem i mówi o tym, zamiast wymyślać konwencję.'
+                'The engine implements the WJ Mini chart from the supplied PDF. The summary below is the practical version; the game’s hint engine contains the full branching logic. If a sequence is not defined, the coach offers the descriptive calls it knows and always allows pass rather than inventing a convention.',
+                'Silnik realizuje tabelę WJ Mini z dostarczonego PDF-a. Poniższe podsumowanie to wersja praktyczna; silnik podpowiedzi zawiera pełną logikę rozgałęzień. Jeśli sekwencja nie jest zdefiniowana, trener proponuje znane mu odzywki opisowe i zawsze dopuszcza pas, zamiast wymyślać konwencję.'
               )}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -204,7 +204,7 @@ export function TutorialPage() {
               </li>
               <li>
                 <strong className="text-[var(--ink)]">{t('Decide whether to win.', 'Zdecyduj, czy brać lewę.')}</strong>{' '}
-                {t('The highest card of the led suit wins, unless a trump appears. A trump beats every card of another suit. The winning card is outlined when the trick completes.', 'Wygrywa najwyższa karta koloru wyjścia, chyba że pojawi się atut. Atut bije każdą kartę innego koloru. Wygrywająca karta jest podświetlana po zakończeniu lewy.')}
+                {t('The highest card of the led suit wins, unless a trump appears. A trump beats every card of another suit. When the trick completes it is gathered toward the winning seat.', 'Wygrywa najwyższa karta koloru wyjścia, chyba że pojawi się atut. Atut bije każdą kartę innego koloru. Po zakończeniu lewy karty są zbierane w stronę wygrywającego miejsca.')}
               </li>
               <li>
                 <strong className="text-[var(--ink)]">{t('If you cannot follow suit, choose.', 'Jeśli nie możesz dołożyć do koloru, wybierz.')}</strong>{' '}
@@ -257,8 +257,8 @@ export function TutorialPage() {
             </div>
             <p className="text-[0.85rem] leading-relaxed muted">
               {t(
-                'You can claim when every remaining card is a winner: open the menu and choose Claim, then select how many tricks you will take. Concede ends the deal early if the contract is already doomed. Both actions are recorded in the match history.',
-                'Możesz zgłosić roszczenie, gdy każda pozostała karta jest wygrywająca: otwórz menu i wybierz Roszczenie, a następnie wskaż liczbę lew. Poddanie kończy rozdanie wcześniej, jeśli kontrakt jest już obłożony. Obie akcje trafiają do historii meczu.'
+                'Claim any number of tricks from zero to the tricks remaining when you believe the play is decided: open the menu, choose Claim, and select the number. Every other occupied seat must accept before the claim is scored; any rejection resumes play, and an unanswered claim is withdrawn after 45 seconds. Concede ends the deal early and awards the remaining tricks to the opponents. Both actions are recorded in the match history.',
+                'Zgłoś dowolną liczbę lew od zera do pozostałych lew, gdy uważasz, że rozgrywka jest rozstrzygnięta: otwórz menu, wybierz Roszczenie i wskaż liczbę. Każde inne zajęte miejsce musi je zaakceptować, zanim roszczenie zostanie rozliczone; sprzeciw wznawia grę, a roszczenie bez odpowiedzi zostaje wycofane po 45 sekundach. Poddanie kończy rozdanie wcześniej i oddaje pozostałe lewy przeciwnikom. Obie akcje trafiają do historii meczu.'
               )}
             </p>
           </Section>
@@ -289,9 +289,9 @@ export function TutorialPage() {
             <div className="space-y-2">
               {[
                 { title: t('Bid hints', 'Podpowiedzi licytacji'), body: t('Tap Hint on your turn. You get up to four suggested calls, ranked, with the WJ rule name and a plain-language explanation. Alerts mark conventions.', 'Naciśnij Podpowiedź w swojej kolejce. Dostajesz do czterech propozycji, uszeregowanych, z nazwą reguły WJ i wyjaśnieniem prostym językiem. Alerty oznaczają konwencje.') },
-                { title: t('Card hints', 'Podpowiedzi rozgrywki'), body: t('During play the coach ranks legal cards and explains the choice: cash, duck, ruff, draw trumps, or discard. The gold outline shows the first suggestion; the others are listed in the hint sheet.', 'W rozgrywce trener szereguje dozwolone karty i wyjaśnia wybór: weź, przepuść, przebij, ściągnij atuty albo zrzuć. Złota obwódka pokazuje pierwszą propozycję; pozostałe są w panelu podpowiedzi.') },
+                { title: t('Card hints', 'Podpowiedzi rozgrywki'), body: t('During play the coach ranks legal cards and explains the choice: cash, duck, ruff, draw trumps, or discard. Suggested cards are outlined in gold, and the hint sheet ranks them best first.', 'W rozgrywce trener szereguje dozwolone karty i wyjaśnia wybór: weź, przepuść, przebij, ściągnij atuty albo zrzuć. Proponowane karty mają złotą obwódkę, a panel podpowiedzi porządkuje je od najlepszej.') },
                 { title: t('Bid explanations', 'Wyjaśnienia odzywek'), body: t('Every alert stores its meaning. Tap an alerted bid in the auction history to reopen the explanation in English or Polish.', 'Każdy alert przechowuje znaczenie. Dotknij alertowanej odzywki w historii licytacji, aby ponownie otworzyć wyjaśnienie po polsku lub angielsku.') },
-                { title: t('Natural fallback', 'Naturalna odzywka'), body: t('If the WJ Mini chart does not define a competitive sequence, the engine chooses a sound natural call and labels it as a natural fallback. It never pretends an undefined convention exists.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, silnik wybiera rozsądną naturalną odzywkę i oznacza ją jako naturalną. Nigdy nie udaje, że nieistniejąca konwencja istnieje.') }
+                { title: t('Off-chart sequences', 'Sekwencje poza tabelą'), body: t('If the WJ Mini chart does not define a competitive sequence, the coach offers the descriptive calls it knows and always includes pass. It does not invent a convention or label an undefined call as part of the system.', 'Jeśli tabela WJ Mini nie opisuje sekwencji konkurencyjnej, trener proponuje znane mu odzywki opisowe i zawsze dopuszcza pas. Nie wymyśla konwencji ani nie oznacza niezdefiniowanej odzywki jako części systemu.') }
               ].map((item) => (
                 <div key={item.title} className="flex gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-3">
                   <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />

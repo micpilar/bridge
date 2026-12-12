@@ -28,6 +28,16 @@ function mergeCandidates(primary: BidSuggestion[], secondary: BidSuggestion[]): 
   return [...primary, ...secondary];
 }
 
+/**
+ * Transfer, Stayman, Gerber and Blackwood responses are charted for an
+ * uncontested auction. Keeping their uncontested explanations after an
+ * opponent overcalls would tell the bidder a meaning the chart no longer
+ * assigns to that call.
+ */
+function isUncontestedConvention(suggestion: BidSuggestion): boolean {
+  return /transfer|stayman|gerber|blackwood/i.test(suggestion.rule);
+}
+
 function dropNoTrumpWithoutStopper(
   suggestions: BidSuggestion[],
   ctx: BidContext,
@@ -45,9 +55,9 @@ function dropNoTrumpWithoutStopper(
  * Return the WJ Mini suggestions for the current bid, best first.
  *
  * The auction is analysed from our partnership's point of view. Exact
- * sequence matchers cover the PDF; a natural fallback covers anything the
- * PDF leaves undefined (our own overcalls, later competitive rounds, and
- * unusual deviations by human opponents).
+ * sequence matchers cover the PDF. Sequences the chart does not define are
+ * treated conservatively: the engine offers the legal descriptive calls it
+ * knows and always includes a pass, without inventing a labelled convention.
  */
 export function suggestBids(ctx: BidContext): BidSuggestion[] {
   const analysis = analyze(ctx);
@@ -90,7 +100,11 @@ export function suggestBids(ctx: BidContext): BidSuggestion[] {
     const weBid = analysis.ourBids.some((item) => item.seat === analysis.seat);
     if (!weBid) {
       const overlay = competitiveResponseCandidates(ctx, analysis);
-      const base = responseToOpening(ctx, analysis);
+      const overcalled = isOpponentOvercall(analysis);
+      let base = responseToOpening(ctx, analysis);
+      if (overcalled && overlay.length > 0) {
+        base = base.filter((suggestion) => !isUncontestedConvention(suggestion));
+      }
       let merged = mergeCandidates(overlay, base);
       // WJ XVI: after 1NT is doubled, transfers and Stayman are off.
       if (overlay.some((s) => s.rule.startsWith('1NT-X-'))) {
@@ -186,8 +200,8 @@ export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explana
   if (call.type === 'bid') {
     return {
       alert: false,
-      explanation: `${call.level}${call.strain === 'NT' ? 'NT' : SUIT_SYMBOLS[call.strain]} — the player’s own call, outside the WJ Mini chart for this hand.`,
-      explanationPl: `${call.level}${call.strain === 'NT' ? 'BA' : SUIT_SYMBOLS[call.strain]} — odzywka gracza poza tabelą WJ Mini dla tej ręki.`
+      explanation: `${call.level}${call.strain === 'NT' ? 'NT' : SUIT_SYMBOLS[call.strain]} — the player’s own call; no systemic WJ Mini meaning is defined for this sequence.`,
+      explanationPl: `${call.level}${call.strain === 'NT' ? 'BA' : SUIT_SYMBOLS[call.strain]} — odzywka gracza; dla tej sekwencji nie zdefiniowano znaczenia systemowego WJ Mini.`
     };
   }
   if (call.type === 'double') {
@@ -201,5 +215,3 @@ export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explana
 
 /** The four-strain order used by the bidding box. */
 export const BID_STRAINS = STRAIN_ORDER;
-
-void isBid;

@@ -35,8 +35,8 @@ const tips = [
     pl: 'Z 18–22 PC WJ Mini otwiera 1♣ (polski trefl). 1♦ partnera to negat; każda inna odpowiedź jest naturalna i pozytywna.'
   },
   {
-    en: 'When the auction is not covered by WJ Mini, the engine falls back to natural, standard bridge and tells you why.',
-    pl: 'Gdy licytacja nie jest opisana w WJ Mini, silnik wraca do naturalnej, standardowej licytacji i wyjaśnia dlaczego.'
+    en: 'When a sequence is outside the WJ Mini chart, the coach offers the descriptive calls it knows and always allows pass; it does not invent a convention.',
+    pl: 'Gdy sekwencja wykracza poza tabelę WJ Mini, trener proponuje znane mu odzywki opisowe i zawsze dopuszcza pas; nie wymyśla konwencji.'
   }
 ];
 
@@ -58,7 +58,7 @@ export function HomePage() {
 
   const publicRooms = rooms.filter((entry) => entry.visibility === 'public').slice(0, 4);
   const onlinePlayers = players.filter((player) => player.online && player.id !== profile?.id).slice(0, 4);
-  const humans = rooms.reduce((sum, entry) => sum + entry.humans, 0);
+  const humans = rooms.reduce((sum, entry) => sum + entry.players, 0);
 
   const join = async () => {
     if (!code.trim()) return;

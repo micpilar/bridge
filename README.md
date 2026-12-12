@@ -11,7 +11,7 @@ A complete, mobile-first contract bridge table with **WJ Mini**, three levels of
 ## What is included
 
 - **Full contract bridge** — 13 tricks, dummy, declarer and defender play, vulnerable scoring, doubled contracts, claims and concessions.
-- **WJ Mini** — the Polish club mini chart implemented across opening bids, responses, rebids, responder logic, competitive auctions, and slam tools. Sequences that the chart does not define fall back to sound natural bridge and are labelled as a natural fallback.
+- **WJ Mini** — the Polish club mini chart implemented across opening bids, responses, rebids, responder logic, competitive auctions, and slam tools. Sequences that the chart does not define are handled conservatively: the coach offers the descriptive calls it knows and always allows pass rather than inventing a convention.
 - **Solo against three bots** — Friendly, Club, or Expert. The Expert bot uses Monte Carlo simulation for card play.
 - **Multiplayer rooms** — public or private six-letter codes, per-seat human/bot/empty setup, host controls, reconnectable seats, live public presence, spectators, chat, and emotes.
 - **Bidding and play hints** — ranked suggestions with rule names and plain-language explanations in English and Polish. Alerted calls store their full explanation for later review.
@@ -53,7 +53,7 @@ Post-match analysis uses [bridge-dds](https://github.com/bookchris/bridge-dds-js
 - Supabase (optional) for auth, public profiles, Elo, history, and achievements
 - Vitest for engine and system tests
 
-The server is authoritative for every auction call, card, score, and redacted view. Solo play is a real server room with three bots, so reconnects and shared room codes behave exactly like multiplayer.
+The server is authoritative for every auction call, card, score, and redacted view. Solo play is a real server room with three bots, so codes, views, reconnects, and scoring use the same machinery as multiplayer. Versus-bots tables deliberately have no turn clock, keep undo available until your next card, and let bots accept claims automatically.
 
 ## Local development
 
@@ -77,8 +77,6 @@ Open `http://localhost:7860`.
 | Variable | Purpose |
 | --- | --- |
 | `PORT` | Server port (default `7860`) |
-| `PUBLIC_ORIGIN` | Canonical public origin |
-| `SESSION_SECRET` | Reserved for deployment secrets |
 | `SUPABASE_URL` | Optional Supabase project URL |
 | `SUPABASE_ANON_KEY` | Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret/service-role key, server only |

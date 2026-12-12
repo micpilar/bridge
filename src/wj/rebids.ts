@@ -50,6 +50,8 @@ function after1C1D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.H >= 4) return [B(1, 'H', 5, '1C-1D-1H', '1♥ — four (or three) hearts, 12–17, not forcing.', '1♥ — cztery (lub trzy) kiery, 12–17 PC, nieforsująca.')];
   if (s.S >= 4) return [B(1, 'S', 5, '1C-1D-1S', '1♠ — four (or three) spades, 12–17, not forcing.', '1♠ — cztery (lub trzy) piki, 12–17 PC, nieforsująca.')];
   if (s.C >= 5) return [B(2, 'C', 5, '1C-1D-2C', '2♣ — 12–17 HCP with at least five clubs.', '2♣ — 12–17 PC z co najmniej pięcioma treflami.')];
+  if (s.D >= 5) return [B(2, 'D', 5, '1C-1D-2D-weak', '2♦ — 12–17 HCP with at least five diamonds.', '2♦ — 12–17 PC z co najmniej pięcioma karami.')];
+  if (analysis.features.balanced) return [B(1, 'NT', 5, '1C-1D-1NT', '1NT — 12–14 balanced, no four-card major.', '1BA — 12–14 PC, zrównoważony, bez czwórki starszej.')];
   return [passSuggestion(5)];
 }
 
@@ -63,9 +65,13 @@ function after1C1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     if (s.C >= 5) return [B(2, 'C', 5, '1C-1H-2C', '2♣ — at least five clubs; 18–22 HCP.', '2♣ — co najmniej pięć trefli; 18–22 PC.')];
     return [B(2, 'NT', 5, '1C-1H-2NT', '2NT — 18–22 HCP, fewer than three hearts, forcing.', '2BA — 18–22 PC, mniej niż trzy kiery, forsuje.')];
   }
-  if (s.H >= 4) return [B(2, 'H', 5, '1C-1H-2H', '2♥ — four hearts, 12–14 HCP, not forcing.', '2♥ — cztery kiery, 12–14 PC, nieforsująca.')];
-  if (s.S >= 4) return [B(1, 'S', 5, '1C-1H-1S', '1♠ — four spades and fewer than four hearts, forcing one round.', '1♠ — cztery piki i mniej niż cztery kiery, forsuje na jedno okrążenie.')];
+  if (s.H >= 4) {
+    if (H >= 15) return [B(3, 'H', 5, '1C-1H-3H', '3♥ — 15–17 HCP with four hearts, invitational.', '3♥ — 15–17 PC z czterema kierami, inwit.')];
+    return [B(2, 'H', 5, '1C-1H-2H', '2♥ — four hearts, 12–14 HCP, not forcing.', '2♥ — cztery kiery, 12–14 PC, nieforsująca.')];
+  }
+  if (s.S >= 4) return [B(1, 'S', 5, '1C-1H-1S', '1♠ — four spades and fewer than four hearts, 12–17 HCP, forcing one round.', '1♠ — cztery piki i mniej niż cztery kiery, 12–17 PC, forsuje na jedno okrążenie.')];
   if (s.C >= 5) return [B(2, 'C', 5, '1C-1H-2C', '2♣ — at least five clubs, 12–17 HCP.', '2♣ — co najmniej pięć trefli, 12–17 PC.')];
+  if (H >= 15) return [B(2, 'NT', 5, '1C-1H-2NT-15-17', '2NT — 15–17 HCP, fewer than four hearts and no four-card spade suit, invitational.', '2BA — 15–17 PC, mniej niż cztery kiery i bez czwórki pików, inwit.')];
   return [B(1, 'NT', 5, '1C-1H-1NT', '1NT — 12–14 balanced, no four-card spade suit.', '1BA — 12–14 PC, skład zrównoważony, bez czwórki pików.')];
 }
 
@@ -78,8 +84,12 @@ function after1C1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     if (s.C >= 5) return [B(2, 'C', 5, '1C-1S-2C', '2♣ — at least five clubs; 18–22 HCP.', '2♣ — co najmniej pięć trefli; 18–22 PC.')];
     return [B(2, 'NT', 5, '1C-1S-2NT', '2NT — 18–22 HCP, fewer than three spades, forcing.', '2BA — 18–22 PC, mniej niż trzy piki, forsuje.')];
   }
-  if (s.S >= 4) return [B(2, 'S', 5, '1C-1S-2S', '2♠ — four spades, 12–14 HCP, not forcing.', '2♠ — cztery piki, 12–14 PC, nieforsująca.')];
+  if (s.S >= 4) {
+    if (H >= 15) return [B(3, 'S', 5, '1C-1S-3S', '3♠ — 15–17 HCP with four spades, invitational.', '3♠ — 15–17 PC z czterema pikami, inwit.')];
+    return [B(2, 'S', 5, '1C-1S-2S', '2♠ — four spades, 12–14 HCP, not forcing.', '2♠ — cztery piki, 12–14 PC, nieforsująca.')];
+  }
   if (s.C >= 5) return [B(2, 'C', 5, '1C-1S-2C', '2♣ — at least five clubs, 12–17 HCP.', '2♣ — co najmniej pięć trefli, 12–17 PC.')];
+  if (H >= 15) return [B(2, 'NT', 5, '1C-1S-2NT-15-17', '2NT — 15–17 HCP, no four-card spade suit, invitational.', '2BA — 15–17 PC, bez czwórki pików, inwit.')];
   return [B(1, 'NT', 5, '1C-1S-1NT', '1NT — 12–14 balanced, no four-card spade suit; may have four hearts.', '1BA — 12–14 PC, skład zrównoważony, bez czwórki pików; może mieć cztery kiery.')];
 }
 
@@ -234,7 +244,9 @@ function after1D2C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
 
 function after1D2D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const H = h(analysis);
-  if (H >= 18) return [B(3, 'D', 5, '1D-2D-3D', '3♦ — 18–22 HCP with a diamond fit, invitational.', '3♦ — 18–22 PC z fitem karowym, inwit.')];
+  if (H >= 18) return [B(3, 'D', 5, '1D-2D-3D', '3♦ — 18–22 HCP with a diamond fit, forcing.', '3♦ — 18–22 PC z fitem karowym, forsuje.')];
+  if (H >= 15) return [B(3, 'D', 5, '1D-2D-3D-invite', '3♦ — 15–17 HCP with a diamond fit, invitational.', '3♦ — 15–17 PC z fitem karowym, inwit.')];
+  if (H >= 13 && analysis.features.balanced) return [B(2, 'NT', 8, '1D-2D-2NT', '2NT — 13–14 balanced opposite the constructive raise, invitational.', '2BA — 13–14 PC, zrównoważony naprzeciw podniesienia konstruktywnego, inwit.')];
   return [passSuggestion(5)];
 }
 
@@ -437,12 +449,12 @@ export function openerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[
     case '1NT-3NT': return [passSuggestion(5)];
     case '1NT-4C': return [passSuggestion(5)];
     case '2C-2D':
+      if (analysis.features.shape.H >= 5) return [B(3, 'H', 5, '2C-2D-3H', '3♥ — five hearts.', '3♥ — pięć kierów.')];
+      if (analysis.features.shape.S >= 5) return [B(3, 'S', 5, '2C-2D-3S', '3♠ — five spades.', '3♠ — pięć pików.')];
       if (analysis.features.shape.H >= 4) return [B(2, 'H', 5, '2C-2D-2H', '2♥ — four hearts.', '2♥ — cztery kiery.')];
       if (analysis.features.shape.S >= 4) return [B(2, 'S', 5, '2C-2D-2S', '2♠ — four spades.', '2♠ — cztery piki.')];
       if (analysis.features.shape.C >= 5) return [B(3, 'C', 5, '2C-2D-3C', '3♣ — five clubs.', '3♣ — pięć trefli.')];
       if (analysis.features.shape.D >= 5) return [B(3, 'D', 5, '2C-2D-3D', '3♦ — five diamonds.', '3♦ — pięć kar.')];
-      if (analysis.features.shape.H >= 5) return [B(3, 'H', 5, '2C-2D-3H', '3♥ — five hearts.', '3♥ — pięć kierów.')];
-      if (analysis.features.shape.S >= 5) return [B(3, 'S', 5, '2C-2D-3S', '3♠ — five spades.', '3♠ — pięć pików.')];
       return [B(2, 'NT', 5, '2C-2D-2NT', '2NT — balanced, 25+ HCP, no four-card major or five-card minor. Further Stayman and transfers apply.', '2BA — zrównoważony, 25+ PC, bez czwórki starszej i pięciokartu młodszego. Dalej Stayman i teksasy.')];
     case '2C-2H':
       if (analysis.features.shape.H >= 3) return [B(3, 'H', 5, '2C-2H-3H', '3♥ — heart fit, forcing.', '3♥ — fit kierowy, forsuje.')];
@@ -455,6 +467,14 @@ export function openerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[
     case '2C-3D': return [B(3, 'NT', 5, '2C-3D-3NT', '3NT — to play.', '3BA — kontrakt.')];
     case '2C-3H': return [B(4, 'H', 5, '2C-3H-4H', '4♥ — heart fit, to play.', '4♥ — fit kierowy, kontrakt.')];
     case '2C-3S': return [B(4, 'S', 5, '2C-3S-4S', '4♠ — spade fit, to play.', '4♠ — fit pikowy, kontrakt.')];
+    case '2D-2NT': return [B(3, 'D', 10, '2D-2NT-3D', '3♦ — minimum weak two; no side feature to show.', '3♦ — minimalny blok; brak bocznej wartości do pokazania.')];
+    case '2D-3D': return h(analysis) >= 10
+      ? [B(4, 'D', 5, '2D-3D-4D', '4♦ — maximum weak two opposite the invite, to play.', '4♦ — maksymalny blok naprzeciw inwitu, kontrakt.')]
+      : [passSuggestion(5)];
+    case '2D-2H': return [passSuggestion(5)];
+    case '2D-2S': return [passSuggestion(5)];
+    case '2D-3NT': return [passSuggestion(5)];
+    case '2D-4D': return [passSuggestion(5)];
     case '2H-2S': {
       const s = analysis.features.shape;
       if (s.S <= 1) return [B(2, 'NT', 5, '2H-2S-2NT', '2NT — spade shortness. (Alert)', '2BA — krótkość pikowa. (Alert)', true)];
