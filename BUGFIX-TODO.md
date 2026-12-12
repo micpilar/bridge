@@ -1,6 +1,6 @@
 # Bug-fix todo (from BUG-AUDIT.md)
 
-All audit items are implemented. Verification: `npm run typecheck`, `npm test` (112 tests), `npm run build`, and a local production smoke test (`/api/health`, `/api/config`, `/api/rooms`) pass.
+All audit items are implemented. Verification: `npm run typecheck`, `npm test` (112 tests), `npm run build`, local production smoke (`/api/health`, `/api/config`, `/api/rooms`), and production smoke after deploy (health, config, malformed socket join rejected without a crash, private room create/leave) pass.
 
 ## P0 — Critical
 - [x] C1 Validate every socket payload and contain handler exceptions. (`server/validation.ts`, Zod schemas per event, `safeAck`/`safeNoAck`, hardened handshake.)
@@ -78,5 +78,5 @@ All audit items are implemented. Verification: `npm run typecheck`, `npm test` (
 ## P5 — Config, docs, verification
 - [x] Use `import.meta.dirname` in Vite/Vitest configs.
 - [x] Add regression tests for malformed payloads, redaction, host moves, Elo, rubber totals, claims. (`tests/validation.test.ts`, `tests/rooms.test.ts`, `tests/elo.test.ts`, `tests/engine.test.ts`, `tests/analysis.test.ts`, `tests/achievements.test.ts`.)
-- [x] Run typecheck, full tests, build, local QA, production smoke. (Typecheck, 112 tests, build, local HTTP smoke pass; production smoke after deploy.)
-- [ ] Commit and deploy.
+- [x] Run typecheck, full tests, build, local QA, production smoke. (Typecheck, 112 tests, build, local HTTP smoke, and post-deploy production HTTP/socket smoke pass.)
+- [x] Commit and deploy. (`8867b94`; Render deploy `dep-dceqkfl9el5s73bk2bag` is live.)
