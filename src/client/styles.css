@@ -865,7 +865,7 @@ a {
 }
 
 .dummy-hand-stack[data-count='8'] .playing-card + .playing-card {
-  margin-top: calc(var(--card-w, 1.6rem) * -0.96);
+  margin-top: calc(var(--card-w, 1.6rem) * -1);
 }
 
 /* Very long suits are rare, but they must still stay inside the reserved
@@ -1383,7 +1383,7 @@ a {
   }
 
   .table-dummy-slot {
-    height: 9.9rem;
+    height: 10rem;
   }
 
   .table-hand-slot {
@@ -2381,7 +2381,7 @@ a {
   }
 
   .table-dummy-slot {
-    height: 11.8rem;
+    height: 12rem;
   }
 
   .table-dummy .dummy-hand-stack {
