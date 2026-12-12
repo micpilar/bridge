@@ -3,7 +3,8 @@ import type { Card, Seat, Suit } from '../src/engine/types';
 import { SEATS } from '../src/engine/types';
 import { applyCall, auctionComplete, createAuction, currentBidder, isCallLegal, parseCall } from '../src/engine/auction';
 import { dealHands, type Rng } from '../src/engine/cards';
-import { suggestBids, chooseBid } from '../src/wj/system';
+import { suggestBids, chooseBid, alertFor } from '../src/wj/system';
+import { CALL_MEANINGS } from '../src/wj/meanings';
 
 const ORDER = '23456789TJQKA';
 const RANK: Record<string, number> = {
@@ -250,6 +251,352 @@ describe('WJ responses and rebids', () => {
       seat: 'S'
     });
     expect(suggestion.call.type).toBe('bid');
+  });
+});
+
+describe('WJ systemic explanations', () => {
+  it('describes every meaning of the Polish 1♣', () => {
+    const hands = [
+      hand({ S: 'AKQJ', H: 'AKQ', D: 'Q32', C: '432' }),
+      hand({ S: 'K32', H: 'Q32', D: 'Q32', C: 'AK432' }),
+      hand({ S: 'KQ32', H: 'Q32', D: 'Q32', C: 'K32' })
+    ];
+    for (const cards of hands) {
+      const suggestion = topCall({ hand: cards, auction: createAuction('N', 'none'), seat: 'N' });
+      expect(suggestion.call).toEqual({ type: 'bid', level: 1, strain: 'C' });
+      expect(suggestion.alert).toBe(true);
+      expect(suggestion.explanation).toContain('12–17 HCP with 5+ clubs');
+      expect(suggestion.explanation).toContain('without a five-card suit');
+      expect(suggestion.explanation).toContain('18–22 HCP any shape');
+      expect(suggestion.explanationPl).toContain('12–17 PC z co najmniej pięcioma treflami');
+      expect(suggestion.explanationPl).toContain('bez pięciokartu');
+      expect(suggestion.explanationPl).toContain('18–22 PC o dowolnym składzie');
+    }
+  });
+
+  it('keeps the full 1♣ meaning for a human hand outside the opening chart', () => {
+    const alert = alertFor(
+      {
+        hand: hand({ S: 'K32', H: 'Q32', D: 'K32', C: 'Q32' }),
+        auction: createAuction('N', 'none'),
+        seat: 'N'
+      },
+      parseCall('1C')
+    );
+    expect(alert.alert).toBe(true);
+    expect(alert.explanation).toContain('12–17 HCP with 5+ clubs');
+    expect(alert.explanation).toContain('without a five-card suit');
+    expect(alert.explanation).toContain('18–22 HCP any shape');
+  });
+
+  it('lists both strengths of the 1♣–1♦ heart rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK32', H: 'AKQ2', D: 'Q432', C: '2' }),
+      auction: auctionOf(['1C', 'P', '1D', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'Q32', H: 'KQ32', D: 'K32', C: 'Q32' }),
+      auction: auctionOf(['1C', 'P', '1D', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 1, strain: 'H' });
+      expect(suggestion.explanation).toContain('18–22 HCP');
+      expect(suggestion.explanation).toContain('12–17 HCP');
+      expect(suggestion.explanation).toContain('four hearts');
+    }
+  });
+
+  it('lists both strengths and shapes of the 1♣–2♣ heart rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK32', H: 'AKQ32', D: 'K32', C: '2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'Q32', H: 'KQ32', D: 'K32', C: 'Q2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'H' });
+      expect(suggestion.explanation).toContain('18–22 HCP with five hearts');
+      expect(suggestion.explanation).toContain('12–17 HCP with four hearts');
+    }
+  });
+
+  it('lists both meanings of the 1♦–1♥ 2NT rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK2', H: 'K32', D: 'KQJ32', C: 'Q2' }),
+      auction: auctionOf(['1D', 'P', '1H', 'P']),
+      seat: 'N'
+    });
+    const medium = topCall({
+      hand: hand({ S: 'A32', H: 'K32', D: 'KQJ32', C: 'Q2' }),
+      auction: auctionOf(['1D', 'P', '1H', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, medium]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'NT' });
+      expect(suggestion.explanation).toContain('18–20 balanced');
+      expect(suggestion.explanation).toContain('15–17');
+      expect(suggestion.explanation).toContain('forcing');
+    }
+  });
+
+  it('lists both meanings of the 1♥–2♣ 2NT rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK', H: 'AKQ32', D: 'Q2', C: 'Q432' }),
+      auction: auctionOf(['1H', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'QJ2', H: 'KQJ32', D: 'Q32', C: 'Q2' }),
+      auction: auctionOf(['1H', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'NT' });
+      expect(suggestion.explanation).toContain('18–20 HCP, forcing');
+      expect(suggestion.explanation).toContain('12–14 HCP with five hearts, not forcing');
+    }
+  });
+
+  it('lists both meanings of the 1♠–2♥ 3♥ rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AKQ32', H: 'KQ32', D: 'K2', C: 'Q2' }),
+      auction: auctionOf(['1S', 'P', '2H', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'KQJ32', H: 'QJ32', D: 'Q2', C: 'Q2' }),
+      auction: auctionOf(['1S', 'P', '2H', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'H' });
+      expect(suggestion.explanation).toContain('18–22 HCP with a heart fit, forcing');
+      expect(suggestion.explanation).toContain('12–14 HCP with at least five spades and four hearts');
+    }
+  });
+
+  it('lists both meanings of the 1♣–1NT 3NT rebid', () => {
+    const balanced = topCall({
+      hand: hand({ S: 'AK32', H: 'AKQ2', D: 'K32', C: 'Q2' }),
+      auction: auctionOf(['1C', 'P', '1NT', 'P']),
+      seat: 'N'
+    });
+    const semiBalanced = topCall({
+      hand: hand({ S: 'AK32', H: 'AKQ2', D: 'K432', C: '2' }),
+      auction: auctionOf(['1C', 'P', '1NT', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [balanced, semiBalanced]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'NT' });
+      expect(suggestion.explanation).toContain('21–22 balanced');
+      expect(suggestion.explanation).toContain('18–22 with no five-card suit');
+    }
+  });
+
+  it('lists both meanings of 2NT over partner’s 2♠ opening', () => {
+    const asking = topCall({
+      hand: hand({ S: 'KQ2', H: 'AK32', D: 'Q32', C: 'Q32' }),
+      auction: auctionOf(['2S', 'P']),
+      seat: 'S'
+    });
+    const invite = topCall({
+      hand: hand({ S: '32', H: 'AK32', D: 'Q32', C: 'Q32' }),
+      auction: auctionOf(['2S', 'P']),
+      seat: 'S'
+    });
+    for (const suggestion of [asking, invite]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'NT' });
+      expect(suggestion.alert).toBe(true);
+      expect(suggestion.explanation).toContain('asking for shortness');
+      expect(suggestion.explanation).toContain('12+ HCP');
+      expect(suggestion.explanation).toContain('invitational enquiry');
+      expect(suggestion.explanation).toContain('10–11 HCP');
+    }
+  });
+
+  it('uses pass, not a bid with a pass explanation, after a weak two', () => {
+    const suggestion = topCall({
+      hand: hand({ S: 'Q32', H: 'K32', D: 'Q32', C: 'Q32' }),
+      auction: auctionOf(['2H', 'P']),
+      seat: 'S'
+    });
+    expect(suggestion.call).toEqual({ type: 'pass' });
+    expect(suggestion.explanation).toContain('weak hand');
+  });
+
+  it('keeps every canonical meaning bilingual and tied to its call', () => {
+    const symbol: Record<string, string> = { C: '♣', D: '♦', H: '♥', S: '♠', NT: 'NT' };
+    function label(call: string, language: 'en' | 'pl'): string {
+      if (call === 'P') return language === 'en' ? 'Pass' : 'Pas';
+      if (call === 'X') return language === 'en' ? 'Double' : 'Kontra';
+      if (call === 'XX') return language === 'en' ? 'Redouble' : 'Rekontra';
+      if (call.endsWith('NT')) return `${call.slice(0, -2)}${language === 'en' ? 'NT' : 'BA'}`;
+      return `${call.slice(0, -1)}${symbol[call.slice(-1)]!}`;
+    }
+    for (const [key, meaning] of Object.entries(CALL_MEANINGS)) {
+      const [context, call] = key.split('|');
+      expect(context, key).toBeTruthy();
+      expect(meaning.en, key).toContain(label(call!, 'en'));
+      expect(meaning.pl, key).toContain(label(call!, 'pl'));
+      expect(meaning.en.length, key).toBeGreaterThan(20);
+      expect(meaning.pl.length, key).toBeGreaterThan(20);
+    }
+  });
+
+  it('lists both strengths of the 1♣–2♣ 2♦ rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK2', H: 'Q32', D: 'AKQ32', C: '2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'Q32', H: 'Q32', D: 'AKQ32', C: 'Q2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'D' });
+      expect(suggestion.explanation).toContain('five diamonds');
+      expect(suggestion.explanation).toContain('18–22');
+      expect(suggestion.explanation).toContain('12–17');
+    }
+  });
+
+  it('lists both shapes of the 1♣–2♣ 3NT rebid', () => {
+    const balanced = topCall({
+      hand: hand({ S: 'AK32', H: 'AKQ2', D: 'K32', C: 'Q2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    const unbalanced = topCall({
+      hand: hand({ S: 'AKQ2', H: 'AKQ2', D: 'Q432', C: '2' }),
+      auction: auctionOf(['1C', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [balanced, unbalanced]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'NT' });
+      expect(suggestion.explanation).toContain('balanced with club support');
+      expect(suggestion.explanation).toContain('unbalanced with no five-card suit');
+    }
+  });
+
+  it('lists both meanings of the 1♦–1♠ 1NT rebid', () => {
+    const fourHearts = topCall({
+      hand: hand({ S: '32', H: 'KQ32', D: 'QJ432', C: 'Q2' }),
+      auction: auctionOf(['1D', 'P', '1S', 'P']),
+      seat: 'N'
+    });
+    const noFourHearts = topCall({
+      hand: hand({ S: '32', H: 'Q32', D: 'QJ432', C: 'KQ2' }),
+      auction: auctionOf(['1D', 'P', '1S', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [fourHearts, noFourHearts]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 1, strain: 'NT' });
+      expect(suggestion.explanation).toContain('12–14 balanced');
+      expect(suggestion.explanation).toContain('no four-card spade');
+      expect(suggestion.explanation).toContain('may have four hearts');
+    }
+  });
+
+  it('lists both strengths of the 1♦–2♣ 3♣ rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK2', H: 'Q32', D: 'AKQ32', C: 'Q32' }),
+      auction: auctionOf(['1D', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'Q32', H: 'Q32', D: 'AKQ32', C: 'Q32' }),
+      auction: auctionOf(['1D', 'P', '2C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'C' });
+      expect(suggestion.explanation).toContain('club fit');
+      expect(suggestion.explanation).toContain('18–22 HCP, forcing');
+      expect(suggestion.explanation).toContain('12–17 HCP, not forcing');
+    }
+  });
+
+  it('lists both strengths of the 1♥–1♠ 2♠ rebid', () => {
+    const medium = topCall({
+      hand: hand({ S: 'KQ32', H: 'AQJ32', D: 'Q2', C: 'Q2' }),
+      auction: auctionOf(['1H', 'P', '1S', 'P']),
+      seat: 'N'
+    });
+    const minimum = topCall({
+      hand: hand({ S: 'KQ32', H: 'AJ432', D: 'Q2', C: 'Q2' }),
+      auction: auctionOf(['1H', 'P', '1S', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [medium, minimum]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 2, strain: 'S' });
+      expect(suggestion.explanation).toContain('four spades');
+      expect(suggestion.explanation).toContain('12–17 HCP');
+      expect(suggestion.explanation).toContain('not forcing');
+    }
+  });
+
+  it('lists both strengths of the 1♠–2♦ 3♣ rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AKQ32', H: 'Q2', D: '32', C: 'AKQ32' }),
+      auction: auctionOf(['1S', 'P', '2D', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'KQJ32', H: 'Q2', D: '32', C: 'AQJ32' }),
+      auction: auctionOf(['1S', 'P', '2D', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'C' });
+      expect(suggestion.explanation).toContain('5–5 in spades and clubs');
+      expect(suggestion.explanation).toContain('15–22 HCP');
+    }
+  });
+
+  it('lists both strengths of the 1♦–1NT 3♦ rebid', () => {
+    const strong = topCall({
+      hand: hand({ S: 'AK2', H: 'Q32', D: 'AKQ432', C: '2' }),
+      auction: auctionOf(['1D', 'P', '1NT', 'P']),
+      seat: 'N'
+    });
+    const weak = topCall({
+      hand: hand({ S: 'Q32', H: 'KQ2', D: 'AKQ432', C: '2' }),
+      auction: auctionOf(['1D', 'P', '1NT', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [strong, weak]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 3, strain: 'D' });
+      expect(suggestion.explanation).toContain('six diamonds');
+      expect(suggestion.explanation).toContain('18–22 HCP');
+      expect(suggestion.explanation).toContain('15–17 with two top honours');
+    }
+  });
+
+  it('lists both Gerber meanings of the 5♦ response', () => {
+    const twoAces = topCall({
+      hand: hand({ S: 'A32', H: 'K32', D: 'K32', C: 'AK32' }),
+      auction: auctionOf(['1NT', 'P', '4C', 'P']),
+      seat: 'N'
+    });
+    const threeAces = topCall({
+      hand: hand({ S: 'A32', H: 'A32', D: 'A32', C: 'K32' }),
+      auction: auctionOf(['1NT', 'P', '4C', 'P']),
+      seat: 'N'
+    });
+    for (const suggestion of [twoAces, threeAces]) {
+      expect(suggestion.call).toEqual({ type: 'bid', level: 5, strain: 'D' });
+      expect(suggestion.explanation).toContain('2 aces and 3 kings');
+      expect(suggestion.explanation).toContain('three aces');
+      expect(suggestion.explanation).toContain('Blackwood');
+    }
   });
 });
 

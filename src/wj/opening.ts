@@ -9,6 +9,7 @@ import {
 } from './core';
 import { suitLength } from '../engine/cards';
 import type { Suit } from '../engine/types';
+import { ONE_CLUB_MEANING } from './meanings';
 
 export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const hand = ctx.hand;
@@ -30,10 +31,11 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
     return suggestions;
   }
 
-  // 18–22 HCP is the strong 1♣ (the Polish club).
+  // 18–22 HCP is the strong 1♣ (the Polish club). The opening is ambiguous,
+  // so every branch uses the same full-system explanation.
   if (hcp >= 18) {
     return [
-      make(bid(1, 'C'), 10, '1C-18-22', `1♣ — Polish club: 18–22 HCP, any shape. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, `1♣ — polski trefl: 18–22 PC, dowolny skład. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, true, 0.95)
+      make(bid(1, 'C'), 10, '1C-18-22', ONE_CLUB_MEANING.en, ONE_CLUB_MEANING.pl, true, 0.95)
     ];
   }
 
@@ -82,7 +84,7 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
   // 15–17 balanced with no five-card major is 1NT.
   if (hcp >= 15 && hcp <= 17 && analysis.features.balanced && maxLength <= 5 && !longestMajor(hand)) {
     return [
-      make(bid(1, 'NT'), 5, '1NT-15-17', `1NT — 15–17 balanced, no five-card major, no singleton. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, `1BA — 15–17 PC, skład zrównoważony, bez starszej piątki i krótkości. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, false, 0.95)
+      make(bid(1, 'NT'), 5, '1NT-15-17', `1NT — 15–17 balanced, no five-card major and no singleton; may contain a five-card minor. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, `1BA — 15–17 PC, skład zrównoważony, bez starszej piątki i bez krótkości; może zawierać piątkę młodszą. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, false, 0.95)
     ];
   }
 
@@ -101,11 +103,11 @@ export function openingSuggestions(ctx: BidContext, analysis: Analysis): BidSugg
         ];
       }
       return [
-        make(bid(1, 'C'), 5, '1C-5clubs', `1♣ — 12–17 HCP with at least five clubs.`, `1♣ — 12–17 PC, co najmniej pięć trefli.`, false, 0.95)
+        make(bid(1, 'C'), 5, '1C-5clubs', ONE_CLUB_MEANING.en, ONE_CLUB_MEANING.pl, true, 0.95)
       ];
     }
     return [
-      make(bid(1, 'C'), 5, '1C-weak', `1♣ — Polish club: 12–17 HCP without a five-card suit. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, `1♣ — polski trefl: 12–17 PC bez pięciokartu. (${shape.S}-${shape.H}-${shape.D}-${shape.C})`, false, 0.95)
+      make(bid(1, 'C'), 5, '1C-weak', ONE_CLUB_MEANING.en, ONE_CLUB_MEANING.pl, true, 0.95)
     ];
   }
 

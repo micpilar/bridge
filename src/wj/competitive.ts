@@ -272,7 +272,11 @@ export function competitiveOvercall(ctx: BidContext, analysis: Analysis): BidSug
       const level = their.level === 1 && suit !== 'C' ? 1 : 2;
       const ok = level === 1 || s[suit] >= 6 || (H >= 12 && topHonors(analysis.hand, suit) >= 2);
       if (ok && hasHonor(analysis.hand, suit, 12)) {
-        suggestions.push(B(level, suit, 10, `overcall-${level}${suit}`, `${level}${suit} — natural overcall: ${s[suit]}-card suit, ${level === 1 ? '8–17' : '10–17'} HCP.`, `${level}${suit} — naturalne wejście: ${s[suit]}-kartowy kolor, ${level === 1 ? '8–17' : '10–17'} PC.`));
+        const strengthEn =
+          level === 1 ? '8–17 HCP' : s[suit] >= 6 ? '8–17 HCP' : '12–17 HCP with two top honours';
+        const strengthPl =
+          level === 1 ? '8–17 PC' : s[suit] >= 6 ? '8–17 PC' : '12–17 PC z dwiema starszymi figurami';
+        suggestions.push(B(level, suit, 10, `overcall-${level}${suit}`, `${level}${suit} — natural overcall: ${s[suit]}-card suit, ${strengthEn}.`, `${level}${suit} — naturalne wejście: ${s[suit]}-kartowy kolor, ${strengthPl}.`));
       }
     }
   }

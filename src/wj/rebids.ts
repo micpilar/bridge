@@ -170,7 +170,7 @@ function after1D1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.H >= 4) return [B(2, 'H', 5, '1D-1H-2H', '2♥ — four hearts, 12–14 HCP, not forcing.', '2♥ — cztery kiery, 12–14 PC, nieforsująca.')];
   if (s.C >= 4 && s.D >= 5) return [B(2, 'C', 8, '1D-1H-2C', '2♣ — 12–14 HCP with five diamonds and four/five clubs.', '2♣ — 12–14 PC z pięcioma karami i czterema/pięcioma treflami.')];
   if (s.D >= 6) return [B(2, 'D', 8, '1D-1H-2D', '2♦ — 12–14 HCP with six diamonds.', '2♦ — 12–14 PC z sześcioma karami.')];
-  return [B(1, 'NT', 5, '1D-1H-1NT', '1NT — 12–14 balanced, no four-card spade.', '1BA — 12–14 PC, zrównoważony, bez czwórki pików.')];
+  return [B(1, 'NT', 5, '1D-1H-1NT', '1NT — 12–14 balanced, no four-card spade and fewer than four hearts.', '1BA — 12–14 PC, zrównoważony, bez czwórki pików i mniej niż cztery kiery.')];
 }
 
 function after1D1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -265,8 +265,8 @@ function after1H1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   }
   if (s.S >= 4) return [B(2, 'S', 5, '1H-1S-2S', '2♠ — four spades, 12–14 HCP, not forcing.', '2♠ — cztery piki, 12–14 PC, nieforsująca.')];
   if (s.H >= 6) return [B(2, 'H', 5, '1H-1S-2H', '2♥ — six hearts, 12–14 HCP, not forcing.', '2♥ — sześć kierów, 12–14 PC, nieforsująca.')];
-  if (s.C >= 4 && s.D < 4) return [B(2, 'C', 8, '1H-1S-2C', '2♣ — five hearts and four clubs, forcing one round.', '2♣ — pięć kierów i cztery trefle, forsuje na jedno okrążenie.')];
-  if (s.D >= 4) return [B(2, 'D', 8, '1H-1S-2D', '2♦ — five hearts and four diamonds, forcing one round.', '2♦ — pięć kierów i cztery kara, forsuje na jedno okrążenie.')];
+  if (s.C >= 4 && s.D < 4) return [B(2, 'C', 8, '1H-1S-2C', '2♣ — five hearts and four or five clubs, forcing one round.', '2♣ — pięć kierów i cztery lub pięć trefli, forsuje na jedno okrążenie.')];
+  if (s.D >= 4) return [B(2, 'D', 8, '1H-1S-2D', '2♦ — five hearts and four or five diamonds, forcing one round.', '2♦ — pięć kierów i cztery lub pięć kar, forsuje na jedno okrążenie.')];
   return [B(1, 'NT', 5, '1H-1S-1NT', '1NT — 12–14 balanced, no four-card spade.', '1BA — 12–14 PC, zrównoważony, bez czwórki pików.')];
 }
 

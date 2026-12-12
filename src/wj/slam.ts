@@ -61,6 +61,11 @@ export function isBlackwoodAsk(analysis: Analysis): boolean {
   return !!last && last.seat === analysis.partner && isBlackwoodAskCandidate(analysis);
 }
 
+const GERBER_FIVE_DIAMONDS = {
+  en: '5♦ — Gerber response: 2 aces and 3 kings; or an unusual 3-ace hand (with three aces, agree a suit and use Blackwood).',
+  pl: '5♦ — odpowiedź Gerbera: 2 asy i 3 króle; albo nietypowa ręka z trzema asami (z trzema asami uzgodnij kolor i użyj Blackwooda).'
+};
+
 export function gerberResponseSuggestions(analysis: Analysis): BidSuggestion[] {
   const a = aces(analysis.hand);
   const k = kings(analysis.hand);
@@ -74,9 +79,9 @@ export function gerberResponseSuggestions(analysis: Analysis): BidSuggestion[] {
     if (k === 0) return [make(bid(4, 'S'), 5, 'gerber-2-0', '4♠ — Gerber response: 2 aces and 0 kings.', '4♠ — odpowiedź Gerbera: 2 asy i 0 króli.', true, 0.98)];
     if (k === 1) return [make(bid(4, 'NT'), 5, 'gerber-2-1', '4NT — Gerber response: 2 aces and 1 king.', '4BA — odpowiedź Gerbera: 2 asy i 1 król.', true, 0.98)];
     if (k === 2) return [make(bid(5, 'C'), 5, 'gerber-2-2', '5♣ — Gerber response: 2 aces and 2 kings.', '5♣ — odpowiedź Gerbera: 2 asy i 2 króle.', true, 0.98)];
-    return [make(bid(5, 'D'), 5, 'gerber-2-3', '5♦ — Gerber response: 2 aces and 3 kings.', '5♦ — odpowiedź Gerbera: 2 asy i 3 króle.', true, 0.98)];
+    return [make(bid(5, 'D'), 5, 'gerber-2-3', GERBER_FIVE_DIAMONDS.en, GERBER_FIVE_DIAMONDS.pl, true, 0.98)];
   }
-  return [make(bid(5, 'D'), 20, 'gerber-3', '5♦ — unusual Gerber response; with three aces agree a suit and use Blackwood.', '5♦ — nietypowa odpowiedź; z trzema asami uzgodnij kolor i użyj Blackwooda.', true, 0.5)];
+  return [make(bid(5, 'D'), 20, 'gerber-3', GERBER_FIVE_DIAMONDS.en, GERBER_FIVE_DIAMONDS.pl, true, 0.5)];
 }
 
 export function blackwoodResponseSuggestions(analysis: Analysis): BidSuggestion[] {

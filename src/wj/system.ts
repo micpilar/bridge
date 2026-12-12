@@ -19,6 +19,7 @@ import {
 import { callKey, isBid } from '../engine/auction';
 import { auctionComplete } from '../engine/auction';
 import { stopper } from './core';
+import { systemicMeaning } from './meanings';
 import { SUIT_SYMBOLS, type Call, type Suit } from '../engine/types';
 
 const STRAIN_ORDER = ['C', 'D', 'H', 'S', 'NT'] as const;
@@ -121,9 +122,23 @@ export function suggestBids(ctx: BidContext): BidSuggestion[] {
   candidates.push(make(pass(), 60, 'pass-default', 'Pass — no better descriptive call.', 'Pas — brak lepszej opisowej odzywki.', false, 0.5));
 
   const legal = legalSuggestions(ctx, candidates);
-  return legal.length
-    ? legal
-    : [make(pass(), 1, 'pass-forced', 'Pass — the only legal call.', 'Pas — jedyna dozwolona odzywka.', false, 1)];
+  if (!legal.length) {
+    return [make(pass(), 1, 'pass-forced', 'Pass — the only legal call.', 'Pas — jedyna dozwolona odzywka.', false, 1)];
+  }
+  // A call can be reachable from several strength/shape branches. Replace the
+  // branch-specific wording with the canonical full-system meaning so the
+  // explanation never presents one possible hand as the only meaning.
+  return legal.map((suggestion) => {
+    const meaning = systemicMeaning(analysis, suggestion.call);
+    return meaning
+      ? {
+          ...suggestion,
+          explanation: meaning.en,
+          explanationPl: meaning.pl,
+          alert: meaning.alert ?? suggestion.alert
+        }
+      : suggestion;
+  });
 }
 
 /** Pick a call for a bot or for auto-play. */
@@ -156,6 +171,16 @@ export function alertFor(ctx: BidContext, call: Call): { alert: boolean; explana
       alert: suggestion.alert,
       explanation: suggestion.explanation,
       explanationPl: suggestion.explanationPl
+    };
+  }
+  // The player's hand may not match the branch that normally produces this
+  // call. A canonical meaning still lets us disclose the systemic agreement.
+  const meaning = systemicMeaning(analyze(ctx), call);
+  if (meaning) {
+    return {
+      alert: meaning.alert ?? true,
+      explanation: meaning.en,
+      explanationPl: meaning.pl
     };
   }
   if (call.type === 'bid') {

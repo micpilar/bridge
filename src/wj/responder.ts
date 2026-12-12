@@ -263,7 +263,7 @@ function after1H2C(analysis: Analysis): BidSuggestion[] {
     return [P(8)];
   }
   if (key === '1H-2C-2H') {
-    if (s.H >= 3) return [B(2, 'H', 8, '1H-2C-2H-2H', 'Pass — partner has six hearts and a minimum.', 'Pas — partner ma sześć kierów i minimum.')];
+    if (s.H >= 3) return [make(pass(), 8, '1H-2C-2H-2H', 'Pass — partner has six hearts and a minimum.', 'Pas — partner ma sześć kierów i minimum.', false, 0.86)];
     if (H >= 11) return [B(3, 'NT', 8, '1H-2C-2H-3NT', '3NT — to play.', '3BA — kontrakt.')];
     return [P(5)];
   }
@@ -297,7 +297,7 @@ function after1H2D(analysis: Analysis): BidSuggestion[] {
   const H = h(analysis);
   const s = analysis.features.shape;
   if (key === '1H-2D-2H') {
-    if (s.H >= 3) return [B(2, 'H', 8, '1H-2D-2H-2H', 'Pass — partner has six hearts and a minimum.', 'Pas — partner ma sześć kierów i minimum.')];
+    if (s.H >= 3) return [make(pass(), 8, '1H-2D-2H-2H', 'Pass — partner has six hearts and a minimum.', 'Pas — partner ma sześć kierów i minimum.', false, 0.86)];
     return [B(3, 'NT', 8, '1H-2D-2H-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
   if (key === '1H-2D-2S') {
@@ -347,7 +347,7 @@ function after1S2C(analysis: Analysis): BidSuggestion[] {
     return [P(8)];
   }
   if (key === '1S-2C-2S' || key === '1S-2D-2S') {
-    if (s.S >= 6) return [B(2, 'S', 8, '1S-2m-2S-2S', 'Pass — partner has six spades and a minimum.', 'Pas — partner ma sześć pików i minimum.')];
+    if (s.S >= 6) return [make(pass(), 8, '1S-2m-2S-2S', 'Pass — partner has six spades and a minimum.', 'Pas — partner ma sześć pików i minimum.', false, 0.86)];
     return [B(3, 'NT', 8, '1S-2m-2S-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
   if (key === '1S-2C-2NT' || key === '1S-2D-2NT') {
@@ -468,7 +468,7 @@ function after2C2D(analysis: Analysis): BidSuggestion[] {
   }
   if (last === '3C' || last === '3D' || last === '3H' || last === '3S') {
     if (suitFit(analysis.hand, last[1] as Suit, 3)) return [B(4, last[1] as Suit, 5, '2C-2D-fit', 'Fit in partner’s suit, to play.', `4${SUIT_SYMBOLS[last[1] as Suit]} — fit w kolorze partnera, kontrakt.`)];
-    return [B(3, 'NT', 8, '2C-2D-3NT', '3NT — to play.', '3BA — kontrakt.')];
+    return [B(3, 'NT', 8, '2C-2D-3NT', '3NT — no fit, to play.', '3BA — bez fitu, kontrakt.')];
   }
   return [P(20)];
 }
@@ -502,7 +502,7 @@ function after2NT(analysis: Analysis): BidSuggestion[] {
   const s = analysis.features.shape;
   if (last === '3D') {
     if (s.H >= 4) return [B(3, 'NT', 5, '2NT-stayman-3D-3NT', '3NT — no major fit, to play.', '3BA — bez fitu starszego, kontrakt.')];
-    return [B(3, 'NT', 5, '2NT-stayman-3D-3NT', '3NT — to play.', '3BA — kontrakt.')];
+    return [B(3, 'NT', 5, '2NT-stayman-3D-3NT', '3NT — no major fit, to play.', '3BA — bez fitu starszego, kontrakt.')];
   }
   if (last === '3H') {
     if (s.H >= 4) return [B(H >= 5 ? 4 : 3, 'H', 5, '2NT-stayman-3H-fit', H >= 5 ? '4♥ — heart fit, to play.' : '3♥ — heart fit, invitational.', H >= 5 ? '4♥ — fit kierowy, kontrakt.' : '3♥ — fit kierowy, inwit.')];
