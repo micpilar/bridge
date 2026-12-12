@@ -23,18 +23,19 @@ import {
   createDeal,
   defaultRng,
   nextSeat,
-  sideOf,
   vulnerabilityForChicago,
   vulnerabilityForRubber,
   type Rng
 } from './cards';
 import {
+  acceptClaim,
   applyPlay,
+  claimTricks,
   createPlayState,
   declarerSide,
   concede,
   playComplete,
-  tricksRemaining
+  rejectClaim
 } from './play';
 import {
   chicagoApply,
@@ -193,20 +194,34 @@ export function applyCardPlay(match: MatchState, seat: Seat, card: Card): MatchS
 }
 
 export function applyClaim(match: MatchState, by: Seat, tricks: number, accepted: boolean): MatchState {
+  return resolveClaim(proposeClaim(match, by, tricks), accepted);
+}
+
+/**
+ * Put a claim on the table without scoring it. The claim stays pending until
+ * every other player accepts or one player rejects it.
+ */
+export function proposeClaim(match: MatchState, by: Seat, tricks: number): MatchState {
   const board = currentBoard(match);
   if (!board || !board.play) throw new Error('No active play');
-  const play = { ...board.play, status: 'claim' as const, claim: { by, tricks, accepted } };
+  const play = claimTricks(board.play, by, tricks, false);
+  return replaceBoard(match, { ...board, play });
+}
+
+/**
+ * Finish a pending claim after all players accepted, or resume play after a
+ * rejection. Accepting awards the claimed tricks to the claiming side and
+ * the unclaimed remainder to the other side.
+ */
+export function resolveClaim(match: MatchState, accepted: boolean): MatchState {
+  const board = currentBoard(match);
+  if (!board || !board.play) throw new Error('No active play');
+  if (!board.play.claim || board.play.claim.accepted) throw new Error('No pending claim');
   if (!accepted) {
-    return replaceBoard(match, { ...board, play: { ...play, status: 'playing', claim: undefined } });
+    return replaceBoard(match, { ...board, play: rejectClaim(board.play) });
   }
-  const completed = { ...play, status: 'complete' as const };
-  const claimSide = sideOf(by);
-  const remaining = tricksRemaining(board.play);
-  completed.tricksWon = {
-    ...completed.tricksWon,
-    [claimSide]: completed.tricksWon[claimSide] + Math.min(tricks, remaining)
-  };
-  return scoreCompletedBoard(match, { ...board, play: completed }, completed.declarer);
+  const play = acceptClaim(board.play);
+  return scoreCompletedBoard(match, { ...board, play }, play.declarer);
 }
 
 export function applyConcede(match: MatchState, by: Seat): MatchState {

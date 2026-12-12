@@ -279,6 +279,10 @@ io.on('connection', (socket) => {
     callback?.(roomManager!.claim(socket, payload.tricks));
   });
 
+  socket.on('play:claim:respond', (payload, callback) => {
+    callback?.(roomManager!.respondToClaim(socket, Boolean(payload.accept)));
+  });
+
   socket.on('play:concede', () => {
     roomManager!.concede(socket);
   });

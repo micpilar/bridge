@@ -21,7 +21,7 @@ import {
   duplicateScore,
   rubberApply
 } from '../src/engine/scoring';
-import { createMatch, applyAuctionCall } from '../src/engine/match';
+import { createMatch, applyAuctionCall, proposeClaim, resolveClaim } from '../src/engine/match';
 import type { Rng } from '../src/engine/cards';
 
 const card = (suit: Suit, rank: number): Card => ({ suit, rank });
@@ -236,5 +236,53 @@ describe('match orchestration', () => {
     }
     expect(match.boards[0]!.status).toBe('play');
     expect(match.boards[0]!.play).not.toBeNull();
+  });
+
+  it('keeps a claim pending until it is accepted, and resumes play if rejected', () => {
+    let match = createMatch({ mode: 'single', startDealer: 'N', rng: seededRng(31) });
+    for (const call of ['1S', 'P', '4S', 'P', 'P', 'P']) {
+      const seat = match.boards[0]!.auction.calls.length;
+      match = applyAuctionCall(match, SEATS[seat % 4]!, parseCall(call));
+    }
+
+    match = proposeClaim(match, 'N', 9);
+    expect(match.boards[0]!.status).toBe('play');
+    expect(match.boards[0]!.result).toBeNull();
+    expect(match.boards[0]!.play?.status).toBe('claim');
+    expect(match.boards[0]!.play?.claim).toMatchObject({ by: 'N', tricks: 9, accepted: false });
+
+    match = resolveClaim(match, false);
+    expect(match.boards[0]!.play?.status).toBe('playing');
+    expect(match.boards[0]!.play?.claim).toBeUndefined();
+  });
+
+  it('scores a claim only after acceptance', () => {
+    let match = createMatch({ mode: 'single', startDealer: 'N', rng: seededRng(41) });
+    for (const call of ['1S', 'P', '4S', 'P', 'P', 'P']) {
+      const seat = match.boards[0]!.auction.calls.length;
+      match = applyAuctionCall(match, SEATS[seat % 4]!, parseCall(call));
+    }
+
+    match = proposeClaim(match, 'N', 10);
+    expect(match.boards[0]!.status).toBe('play');
+    match = resolveClaim(match, true);
+    expect(match.boards[0]!.status).toBe('scored');
+    expect(match.boards[0]!.play?.status).toBe('complete');
+    expect(match.boards[0]!.result?.contract).toMatchObject({ level: 4, strain: 'S', declarer: 'N' });
+    expect(match.boards[0]!.result?.score).toBe(420);
+  });
+
+  it('gives the unclaimed tricks to the other side when a defender claims', () => {
+    let match = createMatch({ mode: 'single', startDealer: 'N', rng: seededRng(51) });
+    for (const call of ['1S', 'P', '4S', 'P', 'P', 'P']) {
+      const seat = match.boards[0]!.auction.calls.length;
+      match = applyAuctionCall(match, SEATS[seat % 4]!, parseCall(call));
+    }
+
+    match = proposeClaim(match, 'E', 2);
+    match = resolveClaim(match, true);
+    expect(match.boards[0]!.play?.tricksWon).toEqual({ NS: 11, EW: 2 });
+    expect(match.boards[0]!.result?.tricksTaken).toBe(11);
+    expect(match.boards[0]!.result?.score).toBe(450);
   });
 });

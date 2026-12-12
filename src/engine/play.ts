@@ -184,11 +184,14 @@ export function acceptClaim(state: PlayState): PlayState {
   if (!state.claim) return state;
   const claim = state.claim;
   const claimSide = sideOf(claim.by);
+  const otherSide = claimSide === 'NS' ? 'EW' : 'NS';
   const remaining = tricksRemaining(state);
   const acceptedTricks = Math.min(claim.tricks, remaining);
+  const concededTricks = remaining - acceptedTricks;
   const tricksWon = {
     ...state.tricksWon,
-    [claimSide]: state.tricksWon[claimSide] + acceptedTricks
+    [claimSide]: state.tricksWon[claimSide] + acceptedTricks,
+    [otherSide]: state.tricksWon[otherSide] + concededTricks
   };
   return {
     ...state,

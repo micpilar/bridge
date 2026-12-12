@@ -88,6 +88,7 @@ interface AppStore {
   playCard: (card: Card, asDummy?: boolean) => Promise<boolean>;
   undoPlay: () => Promise<boolean>;
   claim: (tricks: number) => Promise<void>;
+  respondClaim: (accept: boolean) => Promise<boolean>;
   concede: () => Promise<void>;
   sendChat: (text: string, emote?: boolean) => void;
   requestHint: () => Promise<void>;
@@ -443,6 +444,20 @@ export const useApp = create<AppStore>((set, get) => {
         if (!result.ok) notify(result.error ?? 'Could not claim.', 'error');
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Could not claim.', 'error');
+      }
+    },
+
+    respondClaim: async (accept) => {
+      try {
+        const result = await ackPromise<{ ok: boolean; error?: string }>('play:claim:respond', { accept });
+        if (!result.ok) {
+          notify(result.error ?? 'Could not answer the claim.', 'error');
+          return false;
+        }
+        return true;
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Could not answer the claim.', 'error');
+        return false;
       }
     },
 

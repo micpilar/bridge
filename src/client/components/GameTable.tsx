@@ -22,7 +22,7 @@ import {
   X
 } from 'lucide-react';
 import type { AuctionCall, Card, Call, Seat } from '../../engine/types';
-import { SEATS, STRAINS } from '../../engine/types';
+import { SEATS, STRAINS, SUIT_SYMBOLS } from '../../engine/types';
 import { currentBidder, lastBid, lastBidder, legalCalls } from '../../engine/auction';
 import { hcp, sideOf } from '../../engine/cards';
 import type { RoomView, SeatConfig } from '../../shared/protocol';
@@ -119,12 +119,13 @@ function SeatPod({
   );
 }
 
-function splitColumns<T>(items: T[], count: number): T[][] {
-  const columns = Array.from({ length: count }, () => [] as T[]);
-  items.forEach((item, index) => {
-    columns[index % count]!.push(item);
-  });
-  return columns.filter((column) => column.length > 0);
+const DUMMY_SUIT_ORDER = ['S', 'H', 'D', 'C'] as const;
+
+function suitStacks(cards: Card[]) {
+  return DUMMY_SUIT_ORDER.map((suit) => ({
+    suit,
+    cards: cards.filter((card) => card.suit === suit).sort((a, b) => b.rank - a.rank)
+  }));
 }
 
 function DummyHandCards({
@@ -151,6 +152,7 @@ function DummyHandCards({
         key={cardKey(card)}
         card={card}
         index={index}
+        compactCorner
         playable={isLegal && active && !spectator}
         dimmed={active && !isLegal}
         inactive={!active}
@@ -160,18 +162,24 @@ function DummyHandCards({
     );
   };
 
-  if (layout === 'side') {
-    return (
-      <div className="hand dummy-hand dummy-hand-side">
-        {splitColumns(cards, 3).map((column, columnIndex) => (
-          <div className="dummy-hand-col" key={columnIndex}>
-            {column.map((card, index) => renderCard(card, index))}
-          </div>
-        ))}
-      </div>
-    );
-  }
-  return <div className="hand dummy-hand">{cards.map((card, index) => renderCard(card, index))}</div>;
+  return (
+    <div className={cn('hand dummy-hand dummy-hand-stacks', layout === 'side' && 'dummy-hand-side')}>
+      {suitStacks(cards).map(({ suit, cards: stack }) => (
+        <div className="dummy-hand-stack" key={suit} data-count={stack.length}>
+          {stack.length === 0 ? (
+            <span
+              className={cn('dummy-hand-empty', (suit === 'H' || suit === 'D') && 'red')}
+              aria-hidden="true"
+            >
+              {SUIT_SYMBOLS[suit]}
+            </span>
+          ) : (
+            stack.map((card, index) => renderCard(card, index))
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function AuctionHistory({
@@ -305,6 +313,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const setHint = useApp((state) => state.setHint);
   const notify = useApp((state) => state.notify);
   const claim = useApp((state) => state.claim);
+  const respondClaim = useApp((state) => state.respondClaim);
   const concede = useApp((state) => state.concede);
   const leaveRoom = useApp((state) => state.leaveRoom);
   const nextBoard = useApp((state) => state.nextBoard);
@@ -319,6 +328,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const [concedeOpen, setConcedeOpen] = useState(false);
   const [selectedCall, setSelectedCall] = useState<number | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
+  const [claimBusy, setClaimBusy] = useState(false);
   const [claimTricks, setClaimTricks] = useState(0);
   const [trickReveal, setTrickReveal] = useState<{ count: number; winner: Seat; phase: 'hold' | 'collect' } | null>(null);
   const lastTrickCount = useRef(0);
@@ -340,6 +350,15 @@ export function GameTable({ room }: { room: RoomView }) {
   const legalKeys = useMemo(() => new Set(legal.map(callKey)), [legal]);
   const auctionTurn = Boolean(!spectator && board?.status === 'auction' && auctionState && currentBidder(auctionState) === viewerSeat);
   const playTurn = Boolean(!spectator && play?.status === 'playing' && play.controllable);
+  const pendingClaim = play?.status === 'claim' && play.claim ? play.claim : null;
+  const claimAcceptedBy = new Set(play?.claimAcceptedBy ?? []);
+  const claimResponders = pendingClaim
+    ? SEATS.filter((seat) => seat !== pendingClaim.by && room.seats[seat].kind !== 'empty')
+    : [];
+  const viewerMustAnswerClaim = Boolean(
+    !spectator && pendingClaim && viewerSeat !== pendingClaim.by && claimResponders.includes(viewerSeat) && !claimAcceptedBy.has(viewerSeat)
+  );
+  const viewerClaimed = Boolean(pendingClaim && viewerSeat === pendingClaim.by);
   const declarerSide = play ? sideOf(play.declarer) : null;
   const defenderSide = declarerSide ? (declarerSide === 'NS' ? 'EW' : 'NS') : null;
   const declarerTricks = play && declarerSide ? play.tricksWon[declarerSide] : 0;
@@ -973,6 +992,75 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       </section>
 
+      {pendingClaim && board.status === 'play' && (
+        <section className="panel mt-3 border-[color-mix(in_srgb,var(--gold)_38%,transparent)] p-3 md:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--gold)_18%,transparent)] text-[var(--gold)]"><Hand size={15} /></span>
+              <div className="min-w-0">
+                <p className="text-[0.82rem] font-extrabold">{t('Claim on the table', 'Roszczenie na stole')}</p>
+                <p className="mt-0.5 text-[0.7rem] muted">
+                  {t(
+                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} claims ${pendingClaim.tricks} of ${remaining} remaining tricks. Every other player must accept.`,
+                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} zgłasza ${pendingClaim.tricks} z ${remaining} pozostałych lew. Każdy inny gracz musi je przyjąć.`
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {claimResponders.map((seat) => {
+                const accepted = claimAcceptedBy.has(seat);
+                return (
+                  <span key={seat} className={cn('chip !py-1 !text-[0.62rem]', accepted && 'accent')}>
+                    <span className="font-black">{seat}</span>
+                    <span className="max-w-[6.5rem] truncate">{room.seats[seat].name ?? seat}</span>
+                    {accepted ? <Check size={11} /> : <Loader2 size={11} className="animate-spin" />}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+          {viewerMustAnswerClaim ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={claimBusy}
+                onClick={async () => {
+                  setClaimBusy(true);
+                  await respondClaim(true);
+                  setClaimBusy(false);
+                }}
+              >
+                <Check size={14} /> {t('Accept claim', 'Przyjmij roszczenie')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={claimBusy}
+                onClick={async () => {
+                  setClaimBusy(true);
+                  await respondClaim(false);
+                  setClaimBusy(false);
+                }}
+              >
+                <X size={14} /> {t('Reject — play on', 'Odrzuć — graj dalej')}
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 text-[0.66rem] font-bold text-[var(--faint)]">
+              {viewerClaimed
+                ? t('Waiting for the other players to accept your claim.', 'Czekamy, aż pozostali gracze przyjmą Twoje roszczenie.')
+                : spectator
+                  ? t('The players must accept the claim before the deal is scored.', 'Gracze muszą przyjąć roszczenie, zanim rozdanie zostanie rozliczone.')
+                  : claimAcceptedBy.has(viewerSeat)
+                    ? t('You accepted. Waiting for the remaining players.', 'Przyjąłeś. Czekamy na pozostałych graczy.')
+                    : t('Waiting for the players to answer.', 'Czekamy na odpowiedź graczy.')}
+            </p>
+          )}
+        </section>
+      )}
+
       {board.status === 'scored' && (
         <div className="scored-bar">
           <div className="scored-bar-row">
@@ -1353,7 +1441,7 @@ export function GameTable({ room }: { room: RoomView }) {
         open={claimOpen}
         onClose={() => setClaimOpen(false)}
         title={t('Claim the remaining tricks', 'Zgłoś pozostałe lewy')}
-        subtitle={t('A claim is accepted immediately. The other side gets the tricks you do not claim.', 'Roszczenie jest przyjmowane od razu. Druga strona dostaje lewy, które nie zostaną zgłoszone.')}
+        subtitle={t('The claim is shown to every other player and starts only when they all accept. If anyone rejects it, play continues.', 'Roszczenie zobaczą wszyscy pozostali gracze i zacznie obowiązywać dopiero, gdy wszyscy je przyjmą. Jeśli ktoś je odrzuci, gra toczy się dalej.')}
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-ghost" onClick={() => setClaimOpen(false)}>{t('Cancel', 'Anuluj')}</button>

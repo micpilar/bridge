@@ -70,6 +70,8 @@ export interface PlayView {
   tricksWon: Record<Side, number>;
   status: PlayState['status'];
   claim?: PlayState['claim'];
+  /** Seats that have accepted the pending claim. */
+  claimAcceptedBy: Seat[];
   handCounts: Record<Seat, number>;
   myHand: Card[];
   dummyHand: Card[];
@@ -259,6 +261,7 @@ export interface ClientToServerEvents {
   'play:card': (payload: { card: Card; asDummy?: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:undo': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:claim:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:concede': () => void;
   'chat:send': (payload: { text: string; emote?: boolean }) => void;
   'hint:request': (callback: (hint: HintView) => void) => void;

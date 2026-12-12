@@ -16,11 +16,12 @@ import {
   advanceMatch,
   applyAuctionCall,
   applyCardPlay,
-  applyClaim,
   applyConcede,
   createMatch,
   currentBoard,
-  makeMatchId
+  makeMatchId,
+  proposeClaim,
+  resolveClaim
 } from '../src/engine/match';
 import { legalCards } from '../src/engine/play';
 import { sideOf } from '../src/engine/cards';
@@ -109,6 +110,8 @@ interface Room {
   playDeadline: number | null;
   /** Human seats ready to deal the next board. */
   readySeats: Set<Seat>;
+  /** Seats that accepted the claim currently on the table. */
+  claimAccepted: Set<Seat>;
   finalized: boolean;
 }
 
@@ -301,6 +304,7 @@ export class RoomManager {
             tricksWon: board.play.tricksWon,
             status: board.play.status,
             claim: board.play.claim,
+            claimAcceptedBy: board.play.claim ? [...room.claimAccepted] : [],
             handCounts: {
               N: board.play.hands.N.length,
               E: board.play.hands.E.length,
@@ -479,6 +483,7 @@ export class RoomManager {
       auctionDeadline: null,
       playDeadline: null,
       readySeats: new Set(),
+      claimAccepted: new Set(),
       finalized: false
     };
     let hostSeat: Seat | null = null;
@@ -629,6 +634,7 @@ export class RoomManager {
     } else {
       this.reassignHost(room);
       this.checkReady(room);
+      this.withdrawClaimIfResponderLeft(room, member?.seat);
     }
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
@@ -688,6 +694,7 @@ export class RoomManager {
       } else {
         this.reassignHost(room);
         this.checkReady(room);
+        this.withdrawClaimIfResponderLeft(room, member?.seat);
       }
       this.broadcast(room);
     }
@@ -788,6 +795,7 @@ export class RoomManager {
     room.versusBots = SEATS.filter((seat) => room.seats[seat].kind === 'human').length === 1;
     room.undo = null;
     room.readySeats.clear();
+    room.claimAccepted.clear();
     room.finalized = false;
     room.auctionDeadline = null;
     room.playDeadline = null;
@@ -911,17 +919,87 @@ export class RoomManager {
     const board = currentBoard(room.match);
     if (!board?.play) return { ok: false, error: 'Play is not active.' };
     const play = board.play;
+    if (play.status !== 'playing') return { ok: false, error: 'Play is not active.' };
     if (seat !== this.controllerFor(room, play, play.currentPlayer)) {
       return { ok: false, error: 'You can claim only on your turn.' };
     }
     const remaining = 13 - play.tricks.length;
     if (tricks < 0 || tricks > remaining) return { ok: false, error: 'Invalid number of tricks.' };
-    room.match = applyClaim(room.match, seat, tricks, true);
+    room.match = proposeClaim(room.match, seat, tricks);
+    room.claimAccepted.clear();
     room.undo = null;
     room.updatedAt = now();
-    this.broadcast(room);
     this.schedule(room);
+    this.broadcast(room);
     return { ok: true };
+  }
+
+  respondToClaim(socket: TypedSocket, accept: boolean): { ok: boolean; error?: string } {
+    const room = this.roomOf(socket);
+    if (!room || !room.match) return { ok: false, error: 'No active match.' };
+    const seat = this.seatOfMember(room, socket);
+    if (!seat) return { ok: false, error: 'Spectators cannot answer a claim.' };
+    const board = currentBoard(room.match);
+    const play = board?.play;
+    if (!play || play.status !== 'claim' || !play.claim) {
+      return { ok: false, error: 'There is no pending claim.' };
+    }
+    if (!this.claimResponders(room, play).includes(seat)) {
+      return { ok: false, error: 'You cannot answer this claim.' };
+    }
+    if (room.claimAccepted.has(seat)) {
+      return { ok: false, error: 'You have already accepted this claim.' };
+    }
+    this.applyClaimResponse(room, seat, accept);
+    return { ok: true };
+  }
+
+  private claimResponders(room: Room, play: PlayState): Seat[] {
+    const claim = play.claim;
+    if (!claim) return [];
+    return SEATS.filter((seat) => seat !== claim.by && room.seats[seat].kind !== 'empty');
+  }
+
+  /**
+   * A pending claim cannot wait for a player who is no longer at the table.
+   * Withdraw it and resume play rather than auto-accepting on their behalf.
+   */
+  private withdrawClaimIfResponderLeft(room: Room, seat: Seat | undefined): void {
+    if (!room.match || !seat) return;
+    const play = currentBoard(room.match)?.play;
+    if (!play || play.status !== 'claim' || !play.claim) return;
+    if (play.claim.by === seat) return;
+    if (room.seats[seat].connected || room.claimAccepted.has(seat)) return;
+    room.match = resolveClaim(room.match, false);
+    room.claimAccepted.clear();
+    room.updatedAt = now();
+    this.schedule(room);
+    this.systemChat(
+      room,
+      'The claim was withdrawn because a player left the table.',
+      'Roszczenie zostało wycofane, ponieważ gracz opuścił stół.'
+    );
+  }
+
+  private applyClaimResponse(room: Room, seat: Seat, accept: boolean): void {
+    if (!room.match) return;
+    const board = currentBoard(room.match);
+    const play = board?.play;
+    if (!play || play.status !== 'claim' || !play.claim) return;
+    if (!accept) {
+      room.match = resolveClaim(room.match, false);
+      room.claimAccepted.clear();
+    } else {
+      room.claimAccepted.add(seat);
+      const responders = this.claimResponders(room, play);
+      if (responders.every((responder) => room.claimAccepted.has(responder))) {
+        room.match = resolveClaim(room.match, true);
+        room.claimAccepted.clear();
+      }
+    }
+    room.updatedAt = now();
+    this.schedule(room);
+    if (room.status !== 'finished') this.broadcast(room);
   }
 
   concede(socket: TypedSocket): { ok: boolean; error?: string } {
@@ -1038,6 +1116,7 @@ export class RoomManager {
     room.match = null;
     room.undo = null;
     room.readySeats.clear();
+    room.claimAccepted.clear();
     room.finalized = false;
     room.chat = [];
     room.auctionDeadline = null;
@@ -1060,6 +1139,7 @@ export class RoomManager {
     room.match = advanceMatch(room.match, Math.random);
     room.undo = null;
     room.readySeats.clear();
+    room.claimAccepted.clear();
     room.auctionDeadline = null;
     room.playDeadline = null;
     if (room.match.status === 'finished') {
@@ -1111,6 +1191,15 @@ export class RoomManager {
 
     if (board.status === 'play' && board.play) {
       const play = board.play;
+      if (play.status === 'claim' && play.claim) {
+        const bot = this.claimResponders(room, play).find(
+          (seat) => room.seats[seat].kind === 'bot' && !room.claimAccepted.has(seat)
+        );
+        if (bot) {
+          room.timer = setTimeout(() => this.botRespondToClaim(room, bot), 420 + Math.random() * 430);
+        }
+        return;
+      }
       if (play.status !== 'playing') return;
       const acting = play.currentPlayer;
       const controller = this.controllerFor(room, play, acting);
@@ -1183,6 +1272,16 @@ export class RoomManager {
     }
     this.broadcast(room);
     this.schedule(room);
+  }
+
+  private botRespondToClaim(room: Room, seat: Seat): void {
+    if (room.status !== 'playing' || !room.match) return;
+    const board = currentBoard(room.match);
+    const play = board?.play;
+    if (!play || play.status !== 'claim' || !play.claim) return;
+    if (!this.claimResponders(room, play).includes(seat)) return;
+    if (room.claimAccepted.has(seat)) return;
+    this.applyClaimResponse(room, seat, true);
   }
 
   private autoPass(room: Room, seat: Seat): void {

@@ -675,6 +675,26 @@ a {
   line-height: 1;
 }
 
+.playing-card.compact-corner .card-corner {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.08em;
+}
+
+.playing-card.compact-corner .card-corner .rank {
+  font-size: calc(var(--card-w, 4.3rem) * 0.34);
+  line-height: 1;
+}
+
+.playing-card.compact-corner .card-corner .suit {
+  font-size: calc(var(--card-w, 4.3rem) * 0.28);
+}
+
+.playing-card.compact-corner .card-center,
+.playing-card.compact-corner .card-corner.bottom {
+  display: none;
+}
+
 .playing-card .card-corner.bottom {
   transform: rotate(180deg);
   align-self: flex-end;
@@ -785,8 +805,79 @@ a {
   padding-right: 0;
 }
 
-.dummy-hand .playing-card {
-  --card-w: clamp(2.15rem, 6.4vw, 3rem);
+/* Dummy is shown as four suit stacks. Cards overlap vertically, with the
+   rank beside the suit in the exposed top corner. */
+.dummy-hand-stacks {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(0.35rem, 2.6vw, 1.4rem);
+  width: 100%;
+  padding: 0.1rem 0 0;
+}
+
+.dummy-hand-stack {
+  --card-w: clamp(1.75rem, 6vw, 1.95rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* The generic hand rule sizes cards directly, so opt the dummy cards back
+   into the width chosen by their suit stack. */
+.dummy-hand .dummy-hand-stack .playing-card {
+  --card-w: inherit;
+}
+
+.dummy-hand-stack .playing-card + .playing-card {
+  margin-top: calc(var(--card-w, 1.6rem) * -0.7);
+}
+
+/* A void suit keeps its column in place so the dummy always reads as four
+   stacks, with a faint suit glyph instead of an empty gap. */
+.dummy-hand-empty {
+  display: grid;
+  place-items: center;
+  width: var(--card-w, 1.6rem);
+  aspect-ratio: 0.7;
+  border-radius: calc(var(--card-w, 1.6rem) * 0.12);
+  border: 1px dashed rgba(243, 251, 246, 0.22);
+  color: rgba(243, 251, 246, 0.3);
+  font-size: calc(var(--card-w, 1.6rem) * 0.5);
+  line-height: 1;
+}
+
+.dummy-hand-empty.red {
+  border-color: color-mix(in srgb, var(--card-red) 42%, transparent);
+  color: color-mix(in srgb, var(--card-red) 52%, transparent);
+}
+
+/* Longer suits overlap a little more so the four stacks keep a predictable
+   height and stay inside the reserved dummy strip. */
+.dummy-hand-stack[data-count='6'] .playing-card + .playing-card {
+  margin-top: calc(var(--card-w, 1.6rem) * -0.84);
+}
+
+.dummy-hand-stack[data-count='7'] .playing-card + .playing-card {
+  margin-top: calc(var(--card-w, 1.6rem) * -0.93);
+}
+
+.dummy-hand-stack[data-count='8'] .playing-card + .playing-card {
+  margin-top: calc(var(--card-w, 1.6rem) * -0.96);
+}
+
+/* Very long suits are rare, but they must still stay inside the reserved
+   strip without hiding every rank. */
+.dummy-hand-stack:is(
+  [data-count='9'],
+  [data-count='10'],
+  [data-count='11'],
+  [data-count='12'],
+  [data-count='13']
+) .playing-card + .playing-card {
+  margin-top: calc(var(--card-w, 1.6rem) * -1.08);
 }
 
 /* The dummy strip keeps the same footprint before and after the opening
@@ -797,7 +888,7 @@ a {
   justify-content: center;
   /* Reserve the revealed-hand footprint even before the opening lead so the
      table never grows when the dummy comes down. */
-  height: 8.35rem;
+  height: 10.8rem;
 }
 
 .table-dummy {
@@ -823,22 +914,8 @@ a {
   color: rgba(243, 251, 246, 0.8);
 }
 
-.table-dummy .hand {
-  flex-wrap: nowrap;
-  gap: 0;
+.table-dummy .dummy-hand-stacks {
   padding: 0.12rem 0 0;
-}
-
-.table-dummy .dummy-hand {
-  justify-content: center;
-}
-
-.table-dummy .playing-card {
-  --card-w: clamp(1.8rem, 6.4vw, 2.9rem);
-}
-
-.table-dummy .playing-card + .playing-card {
-  margin-left: -0.6rem;
 }
 
 .table-dummy .playing-card:hover {
@@ -885,11 +962,8 @@ a {
 }
 
 .dummy-hand.dummy-hand-side {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: flex-start;
   justify-content: flex-start;
-  gap: 0.18rem;
+  gap: 0.12rem;
   padding: 0;
 }
 
@@ -897,18 +971,12 @@ a {
   justify-content: flex-end;
 }
 
-.dummy-hand-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.dummy-hand-side .playing-card {
-  --card-w: clamp(1.25rem, 6.8vw, 1.7rem);
+.dummy-hand-side .dummy-hand-stack {
+  --card-w: clamp(0.9rem, 4.4vw, 1.15rem);
 }
 
 .dummy-hand-side .playing-card + .playing-card {
-  margin-top: -0.5rem;
+  margin-top: calc(var(--card-w, 1.1rem) * -0.68);
 }
 
 /* Cards travel from the player who played them, then the whole trick
@@ -1315,7 +1383,7 @@ a {
   }
 
   .table-dummy-slot {
-    height: 5.6rem;
+    height: 9.9rem;
   }
 
   .table-hand-slot {
@@ -2306,5 +2374,21 @@ a {
 @media (min-width: 900px) {
   .hand .playing-card {
     --card-w: 4.3rem;
+  }
+
+  .table-dummy {
+    max-width: 36rem;
+  }
+
+  .table-dummy-slot {
+    height: 11.8rem;
+  }
+
+  .table-dummy .dummy-hand-stack {
+    --card-w: 2.2rem;
+  }
+
+  .table-dummy .dummy-hand-stacks {
+    gap: 1rem;
   }
 }

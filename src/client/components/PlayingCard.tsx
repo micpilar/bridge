@@ -19,6 +19,8 @@ interface PlayingCardProps {
   inactive?: boolean;
   hinted?: boolean;
   selected?: boolean;
+  /** Shows the rank beside the suit in the top corner, for tightly stacked cards. */
+  compactCorner?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
@@ -34,6 +36,7 @@ export function PlayingCard({
   inactive = false,
   hinted = false,
   selected = false,
+  compactCorner = false,
   className,
   style,
   onClick,
@@ -65,6 +68,7 @@ export function PlayingCard({
         inactive && 'inactive',
         hinted && 'hinted',
         selected && 'selected',
+        compactCorner && 'compact-corner',
         className
       )}
       style={{ ...style, animationDelay: index ? `${index * 28}ms` : undefined }}
@@ -74,6 +78,7 @@ export function PlayingCard({
       aria-label={title ?? cardName}
     >
       <span className="card-corner">
+        {compactCorner && <span className="rank">{rank}</span>}
         <span className="suit">{suit}</span>
       </span>
       <span className="card-center" aria-hidden="true">{rank}</span>
