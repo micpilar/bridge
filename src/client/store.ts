@@ -87,6 +87,7 @@ interface AppStore {
   call: (call: Call) => Promise<boolean>;
   playCard: (card: Card) => Promise<boolean>;
   undoPlay: () => Promise<boolean>;
+  respondUndo: (accept: boolean) => Promise<boolean>;
   claim: (tricks: number) => Promise<void>;
   respondClaim: (accept: boolean) => Promise<boolean>;
   concede: () => Promise<void>;
@@ -455,6 +456,20 @@ export const useApp = create<AppStore>((set, get) => {
         return true;
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Cannot undo.', 'error');
+        return false;
+      }
+    },
+
+    respondUndo: async (accept) => {
+      try {
+        const result = await ackPromise<{ ok: boolean; error?: string }>('play:undo:respond', { accept });
+        if (!result.ok) {
+          notify(result.error ?? 'Could not answer the takeback.', 'error');
+          return false;
+        }
+        return true;
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Could not answer the takeback.', 'error');
         return false;
       }
     },

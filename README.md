@@ -53,7 +53,7 @@ Post-match analysis uses [bridge-dds](https://github.com/bookchris/bridge-dds-js
 - Supabase (optional) for auth, public profiles, Elo, history, and achievements
 - Vitest for engine and system tests
 
-The server is authoritative for every auction call, card, score, and redacted view. Solo play is a real server room with three bots, so codes, views, reconnects, and scoring use the same machinery as multiplayer. Versus-bots tables deliberately have no turn clock, keep undo available until your next card, and let bots accept claims automatically.
+The server is authoritative for every auction call, card, score, and redacted view. Solo play is a real server room with three bots, so codes, views, reconnects, and scoring use the same machinery as multiplayer. Versus-bots tables deliberately have no turn clock, keep undo available until your next card, and let bots accept claims automatically. At human tables a takeback is a proposal: every other player may accept or object, silence auto-accepts when the clock runs out, and one objection keeps the card on the table and blocks the proposer from asking again until their next turn. Players may take back more than once per deal.
 
 ## Local development
 

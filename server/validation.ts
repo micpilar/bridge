@@ -65,6 +65,10 @@ export const playClaimRespondSchema = z.object({
   accept: z.boolean()
 });
 
+export const playUndoRespondSchema = z.object({
+  accept: z.boolean()
+});
+
 export const chatSendSchema = z.object({
   text: z.string().max(1000),
   emote: z.boolean().optional()

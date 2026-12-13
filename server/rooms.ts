@@ -90,6 +90,17 @@ interface UndoSnapshot {
 }
 
 /**
+ * In multiplayer a takeback is proposed first. Every other occupied seat may
+ * accept or object; silence accepts when the clock runs out. Bots always accept.
+ */
+interface UndoRequest {
+  by: Seat;
+  snapshot: UndoSnapshot;
+  accepted: Set<Seat>;
+  deadline: number | null;
+}
+
+/**
  * Elo values are computed once per match and reused by finalization retries.
  * Recomputing from the current profiles after a partial write would apply the
  * delta twice.
@@ -119,6 +130,10 @@ interface Room {
   /** One human against three bots. No turn clock and undo always works. */
   versusBots: boolean;
   undo: UndoSnapshot | null;
+  undoRequest: UndoRequest | null;
+  undoDeadline: number | null;
+  /** Seats that objected to a takeback and must wait for their next card. */
+  undoRejected: Set<Seat>;
   chat: ChatMessage[];
   timer: ReturnType<typeof setTimeout> | null;
   auctionDeadline: number | null;
@@ -274,6 +289,14 @@ export class RoomManager {
       .filter((socket): socket is TypedSocket => Boolean(socket));
   }
 
+  /** Send a transient toast to every open tab of one seat. */
+  private notifySeat(room: Room, seat: Seat, text: string, textPl: string): void {
+    for (const id of room.seats[seat].socketIds) {
+      const socket = this.io.sockets.sockets.get(id) as TypedSocket | undefined;
+      socket?.emit('server:notice', { text, textPl });
+    }
+  }
+
   private summarize(room: Room): RoomSummary {
     const humanSeats = SEATS.filter((seat) => room.seats[seat].kind === 'human').length;
     const occupied = SEATS.filter((seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey).length;
@@ -321,6 +344,8 @@ export class RoomManager {
   private canUndo(room: Room, viewerSeat: Seat | null, board: MatchState['boards'][number]): boolean {
     const snapshot = room.undo;
     if (!snapshot || !viewerSeat) return false;
+    if (room.undoRequest) return false;
+    if (room.undoRejected.has(viewerSeat)) return false;
     if (snapshot.owner !== viewerSeat) return false;
     if (snapshot.boardIndex !== board.index) return false;
     return board.status === 'play' && board.play?.status === 'playing';
@@ -357,7 +382,8 @@ export class RoomManager {
     const controller = board.play && viewerSeat
       ? this.controllerFor(room, board.play, board.play.currentPlayer)
       : null;
-    const controllable = Boolean(viewerSeat && controller === viewerSeat);
+    const undoRequest = room.undoRequest;
+    const controllable = Boolean(viewerSeat && controller === viewerSeat) && !undoRequest;
     const legal = board.play && controllable && board.play.status === 'playing'
       ? legalCards(board.play, board.play.currentPlayer)
       : [];
@@ -397,6 +423,16 @@ export class RoomManager {
             ),
             controllable,
             canUndo: this.canUndo(room, viewerSeat, board),
+            undoRequest: undoRequest
+              ? { by: undoRequest.by, acceptedBy: [...undoRequest.accepted] }
+              : undefined,
+            canRespondToUndo: Boolean(
+              viewerSeat &&
+                undoRequest &&
+                viewerSeat !== undoRequest.by &&
+                room.seats[viewerSeat].kind !== 'empty' &&
+                !undoRequest.accepted.has(viewerSeat)
+            ),
             legal
           }
         : null,
@@ -495,6 +531,7 @@ export class RoomManager {
       auctionDeadline: room.auctionDeadline,
       playDeadline: room.playDeadline,
       claimDeadline: room.claimDeadline,
+      undoDeadline: room.undoDeadline,
       readySeats: [...room.readySeats],
       createdAt: room.createdAt
     };
@@ -557,6 +594,9 @@ export class RoomManager {
       match: null,
       versusBots: false,
       undo: null,
+      undoRequest: null,
+      undoDeadline: null,
+      undoRejected: new Set(),
       chat: [],
       timer: null,
       auctionDeadline: null,
@@ -745,6 +785,7 @@ export class RoomManager {
       this.reassignHost(room);
       this.checkReady(room);
       this.withdrawClaimIfResponderLeft(room, member?.seat);
+      this.handleUndoDeparture(room, member?.seat);
     }
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
     this.broadcast(room);
@@ -812,6 +853,7 @@ export class RoomManager {
         this.reassignHost(room);
         this.checkReady(room);
         this.withdrawClaimIfResponderLeft(room, member?.seat);
+        this.handleUndoDeparture(room, member?.seat);
       }
       this.broadcast(room);
     }
@@ -921,7 +963,7 @@ export class RoomManager {
     });
     room.status = 'playing';
     room.versusBots = SEATS.filter((seat) => room.seats[seat].kind === 'human').length === 1;
-    room.undo = null;
+    this.clearUndo(room);
     room.readySeats.clear();
     room.claimAccepted.clear();
     room.finalized = false;
@@ -992,6 +1034,9 @@ export class RoomManager {
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
     const seat = this.seatOfMember(room, socket);
     if (!seat) return { ok: false, error: 'Spectators cannot play.' };
+    if (room.undoRequest) {
+      return { ok: false, error: 'Wait for the takeback request to be answered.' };
+    }
     const board = currentBoard(room.match);
     if (!board?.play || board.play.status !== 'playing') return { ok: false, error: 'Play is not active.' };
     const play = board.play;
@@ -1014,11 +1059,27 @@ export class RoomManager {
     return { ok: true };
   }
 
+  /** Clear every takeback field, e.g. when a board ends or a claim starts. */
+  private clearUndo(room: Room): void {
+    room.undo = null;
+    room.undoRequest = null;
+    room.undoDeadline = null;
+    room.undoRejected.clear();
+  }
+
+  private undoResponders(room: Room, request: UndoRequest): Seat[] {
+    return SEATS.filter((seat) => seat !== request.by && room.seats[seat].kind !== 'empty');
+  }
+
   undoPlay(socket: TypedSocket): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
     const seat = this.seatOfMember(room, socket);
     if (!seat) return { ok: false, error: 'Spectators cannot undo.' };
+    if (room.undoRequest) return { ok: false, error: 'A takeback request is already on the table.' };
+    if (room.undoRejected.has(seat)) {
+      return { ok: false, error: 'You can propose another takeback on your next turn.' };
+    }
     const snapshot = room.undo;
     if (!snapshot) return { ok: false, error: 'There is no card to undo.' };
     if (snapshot.owner !== seat) return { ok: false, error: 'You can undo only your own card.' };
@@ -1031,16 +1092,126 @@ export class RoomManager {
     ) {
       return { ok: false, error: 'Undo is no longer available.' };
     }
+    if (room.versusBots) {
+      // Bots have no reason to object; keep solo undo instant.
+      this.restoreUndo(room, snapshot);
+      return { ok: true };
+    }
+    room.undoRequest = { by: seat, snapshot, accepted: new Set(), deadline: null };
+    room.undoDeadline = null;
+    room.updatedAt = now();
+    const name = room.seats[seat].name ?? seat;
+    this.systemChat(
+      room,
+      `${name} asks to take back their last card.`,
+      `${name} prosi o cofnięcie ostatniej karty.`
+    );
+    this.broadcast(room);
+    this.schedule(room);
+    return { ok: true };
+  }
+
+  respondToUndo(socket: TypedSocket, accept: boolean): { ok: boolean; error?: string } {
+    const room = this.roomOf(socket);
+    if (!room || !room.match) return { ok: false, error: 'No active match.' };
+    const seat = this.seatOfMember(room, socket);
+    if (!seat) return { ok: false, error: 'Spectators cannot answer a takeback.' };
+    const request = room.undoRequest;
+    if (!request) return { ok: false, error: 'There is no takeback request.' };
+    if (!this.undoResponders(room, request).includes(seat)) {
+      return { ok: false, error: 'You cannot answer this takeback request.' };
+    }
+    if (request.accepted.has(seat)) {
+      return { ok: false, error: 'You have already accepted this takeback.' };
+    }
+    this.applyUndoResponse(room, seat, accept);
+    return { ok: true };
+  }
+
+  private applyUndoResponse(room: Room, seat: Seat, accept: boolean): void {
+    const request = room.undoRequest;
+    if (!request) return;
+    if (!accept) {
+      this.rejectUndo(room, seat);
+      return;
+    }
+    request.accepted.add(seat);
+    if (this.undoResponders(room, request).every((responder) => request.accepted.has(responder))) {
+      this.acceptUndo(room, 'The takeback was accepted.', 'Cofnięcie zostało przyjęte.');
+      return;
+    }
+    room.updatedAt = now();
+    this.broadcast(room);
+    this.schedule(room);
+  }
+
+  /**
+   * One objection is enough. The card stands, the proposer cannot ask again
+   * until their next turn, and play resumes with the player on turn.
+   */
+  private rejectUndo(room: Room, objector: Seat): void {
+    const request = room.undoRequest;
+    if (!request) return;
+    const proposer = room.seats[request.by].name ?? request.by;
+    const name = room.seats[objector].name ?? objector;
+    room.undo = null;
+    room.undoRequest = null;
+    room.undoDeadline = null;
+    room.undoRejected.add(request.by);
+    room.updatedAt = now();
+    this.notifySeat(
+      room,
+      request.by,
+      `${name} objected to your takeback. You can ask again on your next turn.`,
+      `${name} sprzeciwił się Twojemu cofnięciu. Możesz poprosić ponownie w swojej następnej kolejce.`
+    );
+    this.systemChat(
+      room,
+      `${name} objected to the takeback — the card stands. ${proposer} can ask again on their next turn.`,
+      `${name} sprzeciwił się cofnięciu — karta zostaje. ${proposer} może poprosić ponownie w swojej następnej kolejce.`
+    );
+    this.broadcast(room);
+    this.schedule(room);
+  }
+
+  private acceptUndo(room: Room, text?: string, textPl?: string): void {
+    const request = room.undoRequest;
+    if (!request) return;
+    if (text) this.systemChat(room, text, textPl);
+    this.restoreUndo(room, request.snapshot);
+  }
+
+  /** Silence accepts: a responder who does not answer before the clock runs out agrees. */
+  private autoAcceptUndo(room: Room): void {
+    const request = room.undoRequest;
+    if (!request) return;
+    for (const seat of this.undoResponders(room, request)) request.accepted.add(seat);
+    this.acceptUndo(
+      room,
+      'No one objected in time — the takeback was accepted.',
+      'Nikt nie zaprotestował na czas — cofnięcie zostało przyjęte.'
+    );
+  }
+
+  private restoreUndo(room: Room, snapshot: UndoSnapshot): void {
     room.match = snapshot.match;
     room.undo = null;
+    room.undoRequest = null;
+    room.undoDeadline = null;
     room.updatedAt = now();
-    this.clearTimer(room);
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;
     this.broadcast(room);
     this.schedule(room);
-    return { ok: true };
+  }
+
+  private botRespondToUndo(room: Room, seat: Seat): void {
+    const request = room.undoRequest;
+    if (!request) return;
+    if (!this.undoResponders(room, request).includes(seat)) return;
+    if (request.accepted.has(seat)) return;
+    this.applyUndoResponse(room, seat, true);
   }
 
   private applyPlay(room: Room, actingSeat: Seat, card: Card, undoOwner: Seat | null): void {
@@ -1049,8 +1220,15 @@ export class RoomManager {
     const boardIndex = board?.index ?? -1;
     const snapshot = undoOwner ? structuredClone(room.match) : null;
     room.match = applyCardPlay(room.match, actingSeat, card);
+    if (undoOwner) {
+      // Playing again is the start of the proposer's next turn, so any prior
+      // objection no longer blocks a fresh takeback.
+      room.undoRejected.delete(undoOwner);
+    }
     if (snapshot && undoOwner) {
       room.undo = { match: snapshot, owner: undoOwner, boardIndex };
+      room.undoRequest = null;
+      room.undoDeadline = null;
     } else if (!room.versusBots) {
       // In a game with other people the undo window closes as soon as anyone
       // else puts a card on the table.
@@ -1063,6 +1241,9 @@ export class RoomManager {
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
     const seat = this.seatOfMember(room, socket);
     if (!seat) return { ok: false, error: 'Spectators cannot claim.' };
+    if (room.undoRequest) {
+      return { ok: false, error: 'Wait for the takeback request to be answered.' };
+    }
     const board = currentBoard(room.match);
     if (!board?.play) return { ok: false, error: 'Play is not active.' };
     const play = board.play;
@@ -1074,7 +1255,7 @@ export class RoomManager {
     if (tricks < 0 || tricks > remaining) return { ok: false, error: 'Invalid number of tricks.' };
     room.match = proposeClaim(room.match, seat, tricks);
     room.claimAccepted.clear();
-    room.undo = null;
+    this.clearUndo(room);
     room.updatedAt = now();
     this.schedule(room);
     this.broadcast(room);
@@ -1124,6 +1305,39 @@ export class RoomManager {
     );
   }
 
+  /**
+   * A takeback request cannot wait for a seat that has left. If the proposer
+   * leaves the card stands; if a responder leaves, their silence counts as
+   * acceptance because they are no longer there to object.
+   */
+  private handleUndoDeparture(room: Room, seat: Seat | undefined): void {
+    const request = room.undoRequest;
+    if (!request || !seat || room.seats[seat].connected) return;
+    if (seat === request.by) {
+      room.undo = null;
+      room.undoRequest = null;
+      room.undoDeadline = null;
+      room.updatedAt = now();
+      this.systemChat(
+        room,
+        'The takeback request was withdrawn because the player left.',
+        'Wniosek o cofnięcie został wycofany, ponieważ gracz opuścił stół.'
+      );
+      this.broadcast(room);
+      this.schedule(room);
+      return;
+    }
+    if (!this.undoResponders(room, request).includes(seat) || request.accepted.has(seat)) return;
+    request.accepted.add(seat);
+    if (this.undoResponders(room, request).every((responder) => request.accepted.has(responder))) {
+      this.acceptUndo(room, 'The takeback was accepted.', 'Cofnięcie zostało przyjęte.');
+      return;
+    }
+    room.updatedAt = now();
+    this.broadcast(room);
+    this.schedule(room);
+  }
+
   private withdrawClaim(room: Room, text: string, textPl: string): void {
     if (!room.match) return;
     const play = currentBoard(room.match)?.play;
@@ -1162,11 +1376,14 @@ export class RoomManager {
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
     const seat = this.seatOfMember(room, socket);
     if (!seat) return { ok: false, error: 'Spectators cannot concede.' };
+    if (room.undoRequest) {
+      return { ok: false, error: 'Wait for the takeback request to be answered.' };
+    }
     const board = currentBoard(room.match);
     if (!board?.play) return { ok: false, error: 'Play is not active.' };
     const by = seat === board.play.dummy ? board.play.declarer : seat;
     room.match = applyConcede(room.match, by);
-    room.undo = null;
+    this.clearUndo(room);
     room.updatedAt = now();
     this.broadcast(room);
     this.schedule(room);
@@ -1298,7 +1515,7 @@ export class RoomManager {
     }
     room.status = 'lobby';
     room.match = null;
-    room.undo = null;
+    this.clearUndo(room);
     room.readySeats.clear();
     room.claimAccepted.clear();
     room.finalized = false;
@@ -1326,7 +1543,7 @@ export class RoomManager {
       return;
     }
     room.match = advanceMatch(room.match, Math.random);
-    room.undo = null;
+    this.clearUndo(room);
     room.readySeats.clear();
     room.claimAccepted.clear();
     room.auctionDeadline = null;
@@ -1352,6 +1569,7 @@ export class RoomManager {
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;
+    room.undoDeadline = room.undoRequest?.deadline ?? null;
     if (room.status !== 'playing' || !room.match) return;
     const board = currentBoard(room.match);
     if (!board) return;
@@ -1382,6 +1600,36 @@ export class RoomManager {
 
     if (board.status === 'play' && board.play) {
       const play = board.play;
+      if (room.undoRequest) {
+        const request = room.undoRequest;
+        const responders = this.undoResponders(room, request);
+        const bot = responders.find(
+          (seat) => room.seats[seat].kind === 'bot' && !request.accepted.has(seat)
+        );
+        if (bot) {
+          room.timer = setTimeout(() => this.botRespondToUndo(room, bot), 320 + Math.random() * 280);
+          return;
+        }
+        const pendingHumans = responders.filter(
+          (seat) => room.seats[seat].kind === 'human' && !request.accepted.has(seat)
+        );
+        if (pendingHumans.length === 0) {
+          this.acceptUndo(room, 'The takeback was accepted.', 'Cofnięcie zostało przyjęte.');
+          return;
+        }
+        // Every responder shares the turn clock. When it runs out their silence
+        // accepts the takeback, so a slow or disconnected player cannot stall it.
+        if (request.deadline == null) {
+          const allConnected = pendingHumans.every((seat) => room.seats[seat].connected);
+          request.deadline = now() + (allConnected ? 45_000 : 12_000);
+        }
+        room.undoDeadline = request.deadline;
+        room.timer = setTimeout(
+          () => this.autoAcceptUndo(room),
+          Math.max(0, request.deadline - now())
+        );
+        return;
+      }
       if (play.status === 'claim' && play.claim) {
         const bot = this.claimResponders(room, play).find(
           (seat) => room.seats[seat].kind === 'bot' && !room.claimAccepted.has(seat)
@@ -1540,7 +1788,7 @@ export class RoomManager {
     if (room.status === 'finished' && room.finalized) return;
     room.status = 'finished';
     room.match.status = 'finished';
-    room.undo = null;
+    this.clearUndo(room);
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;

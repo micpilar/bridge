@@ -87,6 +87,14 @@ export interface PlayView {
   controllable: boolean;
   /** True when this viewer may take back their most recent card. */
   canUndo: boolean;
+  /** A pending proposal to take back the proposer's own last card. */
+  undoRequest?: {
+    by: Seat;
+    /** Seats that have accepted the request. Silence accepts at the deadline. */
+    acceptedBy: Seat[];
+  };
+  /** True when this viewer may accept or object to the pending takeback. */
+  canRespondToUndo: boolean;
   legal: Card[];
 }
 
@@ -160,6 +168,8 @@ export interface RoomView {
   playDeadline: number | null;
   /** When a pending claim will be withdrawn if responders stay silent. */
   claimDeadline: number | null;
+  /** When an unanswered takeback request is accepted automatically. */
+  undoDeadline: number | null;
   /** Players who have asked to continue to the next board. */
   readySeats: Seat[];
   createdAt: number;
@@ -264,6 +274,7 @@ export interface ClientToServerEvents {
   'auction:call': (payload: { call: Call }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:card': (payload: { card: Card }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:undo': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
+  'play:undo:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:concede': () => void;

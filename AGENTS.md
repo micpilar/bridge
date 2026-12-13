@@ -297,11 +297,13 @@ Elo is applied only when **all four seats are human and signed in** and the mode
 | --- | --- |
 | Bot to bid | 380–850 ms |
 | Bot to play | 300–660 ms |
+| Bot to answer a takeback | 320–600 ms (accepts) |
 | Connected human to bid/play (multiplayer only) | 45 s, then auto-pass / auto-play |
 | Disconnected human (multiplayer only) | 12 s, then auto-pass / auto-play |
+| Human takeback answer clock (multiplayer only) | 45 s connected / 12 s disconnected, then auto-accept |
 | Any human in a versus-bots game | No clock at all |
 
-Auto-pass passes. Auto-play plays the lowest legal card. Deadlines (`auctionDeadline`, `playDeadline`) are sent to the client for countdowns. Always clear timers before replacing state; `finishRoom()` does this.
+Auto-pass passes. Auto-play plays the lowest legal card. Deadlines (`auctionDeadline`, `playDeadline`, `claimDeadline`, `undoDeadline`) are sent to the client for countdowns. Always clear timers before replacing state; `finishRoom()` does this.
 
 Bots bid through `chooseBid()` with their seat level (or room default), and play through `chooseCard()`. Bot calls store their generated explanation/alert in the auction record.
 
@@ -310,6 +312,7 @@ Bots bid through `chooseBid()` with their seat level (or room default), and play
 - `controllerForSeat()` (shared) decides who may act for a seat. The declarer normally plays dummy's cards. If the declarer is a bot and dummy is human, the human dummy takes over **both** declaring hands so solo play never stalls.
 - `playCard` validates that the socket's seat is the controller of the seat on turn, then applies the card for `play.currentPlayer`.
 - Undo keeps one `structuredClone` snapshot before the actor's card. Only the snapshot owner may undo, only on the same board while play is active. In multiplayer, another card closes/replaces the window; in versus-bots games undo remains available until a later human card replaces it.
+- In multiplayer a takeback is first **proposed**. Every other occupied seat may accept or object via `play:undo:respond`; bots accept automatically. Silence auto-accepts at `undoDeadline` (45 s connected, 12 s disconnected). One objection is enough: the card stands and the proposer is blocked from proposing again until they play their next card. On full acceptance the snapshot is restored and the proposer replays. Play, claims, and concessions are paused while the request is open. Multiple takebacks per deal are allowed; `Room.undoRejected` is cleared when the proposer next plays and whenever the deal advances.
 - A claim is proposed first. Every other occupied seat must accept; any rejection resumes play, and an unanswered claim is withdrawn at the claim deadline. Bots accept automatically. Conceding awards the remaining tricks to the opponents. Both clear undo.
 
 ### Views and redaction
@@ -320,7 +323,7 @@ Bots bid through `chooseBid()` with their seat level (or room default), and play
 - `myHand` only for the viewer's seat during auction/play.
 - `dummyHand` once play exists (the client hides it until the opening lead — see gotchas).
 - `declarerHand` only for a human dummy playing a bot declarer's hand.
-- `legal`, `controllable`, `canControlDummy`, `canUndo` derived per viewer.
+- `legal`, `controllable`, `canControlDummy`, `canUndo`, `undoRequest` (proposer plus accepted seats), and `canRespondToUndo` derived per viewer. While a takeback is pending, `controllable` is false for everyone.
 - `allHands` only when the board is `scored` (needed for analysis).
 
 Never send another player's private hand during live play. If you add a field, decide its redaction rule explicitly.
@@ -375,7 +378,8 @@ Client → server (all defined in `src/shared/protocol.ts`):
 | `room:next` | no payload |
 | `auction:call` | `{ call }` → `{ ok, error? }` |
 | `play:card` | `{ card, asDummy? }` → `{ ok, error? }` |
-| `play:undo` | ack `{ ok, error? }` |
+| `play:undo` | ack `{ ok, error? }`; solo applies immediately, multiplayer opens a consent request |
+| `play:undo:respond` | `{ accept }` → `{ ok, error? }` |
 | `play:claim` | `{ tricks }` → `{ ok, error? }` |
 | `play:claim:respond` | `{ accept }` → `{ ok, error? }` |
 | `play:concede` | no payload |
@@ -634,7 +638,7 @@ suggestBids(ctx)
 - **Weak twos:** only diamonds/hearts/spades. A six-card club suit is never a weak two (2♣ is strong).
 - **Polish 1♣ is ambiguous:** every explanation must disclose all three hand types; use `ONE_CLUB_MEANING` rather than a branch-specific sentence.
 - **`systemicMeaning` substitution:** it replaces `explanation`/`explanationPl` and may set `alert`, but leaves the call and priority untouched.
-- **Undo in solo:** remains available after bot replies until the human's next card replaces the snapshot. In multiplayer it effectively closes when anyone else plays.
+- **Undo in solo:** remains available after bot replies until the human's next card replaces the snapshot. In multiplayer it first becomes a consent request; another card closes the window, and an objection blocks the proposer until their next play. Silence accepts at `undoDeadline`, unlike a claim, which is withdrawn.
 - **Spectators:** they receive views with no `myHand`; they cannot bid, play, claim, concede, undo, or get ready.
 - **`?spectate=1`:** it only requests a spectator seat for a newcomer. A player who already owns a seat is reattached to that seat, so a watch link cannot silently disconnect them mid-deal.
 - **Ready flow:** every **connected** human must press next; disconnected humans are excluded. A disconnect can therefore unblock advancement.

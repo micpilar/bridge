@@ -305,6 +305,7 @@ export function GameTable({ room }: { room: RoomView }) {
   const navigate = useNavigate();
   const playCard = useApp((state) => state.playCard);
   const undoPlay = useApp((state) => state.undoPlay);
+  const respondUndo = useApp((state) => state.respondUndo);
   const call = useApp((state) => state.call);
   const requestHint = useApp((state) => state.requestHint);
   const hint = useApp((state) => state.hint);
@@ -358,6 +359,14 @@ export function GameTable({ room }: { room: RoomView }) {
     !spectator && pendingClaim && viewerSeat !== pendingClaim.by && claimResponders.includes(viewerSeat) && !claimAcceptedBy.has(viewerSeat)
   );
   const viewerClaimed = Boolean(pendingClaim && viewerSeat === pendingClaim.by);
+  const undoRequest = play?.undoRequest ?? null;
+  const undoAcceptedBy = new Set(undoRequest?.acceptedBy ?? []);
+  const undoResponders = undoRequest
+    ? SEATS.filter((seat) => seat !== undoRequest.by && room.seats[seat].kind !== 'empty')
+    : [];
+  const viewerMustAnswerUndo = Boolean(!spectator && play?.canRespondToUndo);
+  const viewerRequestedUndo = Boolean(!spectator && undoRequest && viewerSeat === undoRequest.by);
+  const takebackNeedsConsent = SEATS.filter((seat) => room.seats[seat].kind === 'human').length > 1;
   const declarerSide = play ? sideOf(play.declarer) : null;
   const defenderSide = declarerSide ? (declarerSide === 'NS' ? 'EW' : 'NS') : null;
   const declarerTricks = play && declarerSide ? play.tricksWon[declarerSide] : 0;
@@ -567,6 +576,7 @@ export function GameTable({ room }: { room: RoomView }) {
       return activeSeat ? t(`${room.seats[activeSeat].name ?? activeSeat} is thinking…`, `${room.seats[activeSeat].name ?? activeSeat} myśli…`) : '';
     }
     if (play?.status === 'claim') return t('Claim on the table', 'Roszczenie na stole');
+    if (undoRequest) return t('Takeback request on the table', 'Wniosek o cofnięcie na stole');
     if (play) {
       if (playTurn) {
         if (play.currentPlayer === play.dummy) return t('Play dummy’s card', 'Zagraj kartę dziadka');
@@ -676,9 +686,9 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       </div>
 
-      {(room.auctionDeadline || room.playDeadline || room.claimDeadline) && board.status !== 'scored' && (
+      {(room.auctionDeadline || room.playDeadline || room.claimDeadline || room.undoDeadline) && board.status !== 'scored' && (
         <div className="mb-2 px-1">
-          <CountdownLine deadline={room.auctionDeadline ?? room.playDeadline ?? room.claimDeadline} />
+          <CountdownLine deadline={room.auctionDeadline ?? room.playDeadline ?? room.undoDeadline ?? room.claimDeadline} />
         </div>
       )}
 
@@ -954,6 +964,78 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       </section>
 
+      {undoRequest && board.status === 'play' && (
+        <section className="panel mt-3 border-[color-mix(in_srgb,var(--gold)_38%,transparent)] p-3 md:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--gold)_18%,transparent)] text-[var(--gold)]"><Undo2 size={15} /></span>
+              <div className="min-w-0">
+                <p className="text-[0.82rem] font-extrabold">{t('Takeback request', 'Wniosek o cofnięcie')}</p>
+                <p className="mt-0.5 text-[0.7rem] muted">
+                  {t(
+                    `${room.seats[undoRequest.by].name ?? undoRequest.by} wants to take back their last card. The other players can accept or object; silence accepts when the clock runs out.`,
+                    `${room.seats[undoRequest.by].name ?? undoRequest.by} chce cofnąć swoją ostatnią kartę. Pozostali gracze mogą się zgodzić lub sprzeciwić; brak odpowiedzi oznacza zgodę po upływie czasu.`
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {undoResponders.map((seat) => {
+                const accepted = undoAcceptedBy.has(seat);
+                return (
+                  <span key={seat} className={cn('chip !py-1 !text-[0.62rem]', accepted && 'accent')}>
+                    <span className="font-black">{seat}</span>
+                    <span className="max-w-[6.5rem] truncate">{room.seats[seat].name ?? seat}</span>
+                    {accepted ? <Check size={11} /> : <Loader2 size={11} className="animate-spin" />}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+          {viewerMustAnswerUndo ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={undoBusy}
+                onClick={async () => {
+                  setUndoBusy(true);
+                  await respondUndo(true);
+                  setUndoBusy(false);
+                }}
+              >
+                <Check size={14} /> {t('Accept takeback', 'Przyjmij cofnięcie')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={undoBusy}
+                onClick={async () => {
+                  setUndoBusy(true);
+                  await respondUndo(false);
+                  setUndoBusy(false);
+                }}
+              >
+                <X size={14} /> {t('Object — card stands', 'Sprzeciw — karta zostaje')}
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 text-[0.66rem] font-bold text-[var(--faint)]">
+              {viewerRequestedUndo
+                ? t(
+                    'Waiting for the other players. If nobody objects before the clock runs out, the takeback is accepted.',
+                    'Czekamy na pozostałych graczy. Jeśli nikt nie zaprotestuje przed upływem czasu, cofnięcie zostanie przyjęte.'
+                  )
+                : spectator
+                  ? t('The players are answering the takeback request.', 'Gracze odpowiadają na wniosek o cofnięcie.')
+                  : undoAcceptedBy.has(viewerSeat)
+                    ? t('You accepted. Waiting for the remaining players.', 'Przyjąłeś. Czekamy na pozostałych graczy.')
+                    : t('Waiting for the players to answer.', 'Czekamy na odpowiedź graczy.')}
+            </p>
+          )}
+        </section>
+      )}
+
       {pendingClaim && board.status === 'play' && (
         <section className="panel mt-3 border-[color-mix(in_srgb,var(--gold)_38%,transparent)] p-3 md:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1082,11 +1164,15 @@ export function GameTable({ room }: { room: RoomView }) {
               className="btn btn-secondary btn-sm"
               onClick={() => void handleUndo()}
               disabled={!play.canUndo || undoBusy}
-              aria-label={t('Undo', 'Cofnij')}
-              title={t('Take back your last card', 'Cofnij swoją ostatnią kartę')}
+              aria-label={takebackNeedsConsent ? t('Take back', 'Cofnij') : t('Undo', 'Cofnij')}
+              title={
+                takebackNeedsConsent
+                  ? t('Ask to take back your last card; the other players must agree', 'Poproś o cofnięcie ostatniej karty; pozostali gracze muszą się zgodzić')
+                  : t('Take back your last card', 'Cofnij swoją ostatnią kartę')
+              }
             >
               {undoBusy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
-              <span className="action-label">{t('Undo', 'Cofnij')}</span>
+              <span className="action-label">{takebackNeedsConsent ? t('Take back', 'Cofnij') : t('Undo', 'Cofnij')}</span>
             </button>
           )}
           {board.status === 'play' && play && !spectator && (

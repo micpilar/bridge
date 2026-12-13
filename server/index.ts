@@ -29,6 +29,7 @@ import {
   playCardSchema,
   playClaimRespondSchema,
   playClaimSchema,
+  playUndoRespondSchema,
   roomConfigureSchema,
   roomCreateSchema,
   roomJoinSchema,
@@ -408,6 +409,17 @@ io.on('connection', (socket) => {
   socket.on('play:undo', (callback) => {
     safeAck('play:undo', callback, { ok: false, error: 'Could not undo that card.' }, () =>
       roomManager!.undoPlay(socket)
+    );
+  });
+
+  socket.on('play:undo:respond', (payload, callback) => {
+    const parsed = playUndoRespondSchema.safeParse(payload);
+    if (!parsed.success) {
+      callback?.({ ok: false, error: 'Invalid takeback response.' });
+      return;
+    }
+    safeAck('play:undo:respond', callback, { ok: false, error: 'Could not answer the takeback.' }, () =>
+      roomManager!.respondToUndo(socket, parsed.data.accept)
     );
   });
 
