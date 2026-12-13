@@ -818,7 +818,9 @@ a {
 }
 
 .dummy-hand-stack {
-  --card-w: clamp(1.75rem, 6vw, 1.95rem);
+  /* Keep the revealed dummy close to the size of the viewer's hand. The
+     desktop table gives it more room below. */
+  --card-w: clamp(1.95rem, 5.4vw, 2.4rem);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -972,7 +974,7 @@ a {
 }
 
 .dummy-hand-side .dummy-hand-stack {
-  --card-w: clamp(0.9rem, 4.4vw, 1.15rem);
+  --card-w: clamp(0.95rem, 4.8vw, 1.5rem);
 }
 
 .dummy-hand-side .playing-card + .playing-card {
@@ -1383,7 +1385,7 @@ a {
   }
 
   .table-dummy-slot {
-    height: 10rem;
+    height: 10.5rem;
   }
 
   .table-hand-slot {
@@ -2381,14 +2383,20 @@ a {
   }
 
   .table-dummy-slot {
-    height: 12rem;
+    height: 17.5rem;
   }
 
+  /* Desktop has the width for near-hand-sized dummy cards. The taller strip
+     keeps the longest suit stacks inside the table. */
   .table-dummy .dummy-hand-stack {
-    --card-w: 2.2rem;
+    --card-w: 3.6rem;
   }
 
   .table-dummy .dummy-hand-stacks {
     gap: 1rem;
+  }
+
+  .dummy-hand-side .dummy-hand-stack {
+    --card-w: 1.85rem;
   }
 }
