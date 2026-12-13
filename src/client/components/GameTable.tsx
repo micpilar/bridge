@@ -135,8 +135,7 @@ function DummyHandCards({
   active,
   spectator,
   hintKeys,
-  onPlay,
-  layout = 'row'
+  onPlay
 }: {
   cards: Card[];
   legal: Card[];
@@ -144,7 +143,6 @@ function DummyHandCards({
   spectator: boolean;
   hintKeys: Set<string>;
   onPlay: (card: Card) => void;
-  layout?: 'row' | 'side';
 }) {
   const renderCard = (card: Card, index: number) => {
     const isLegal = legal.some((entry) => entry.suit === card.suit && entry.rank === card.rank);
@@ -164,7 +162,7 @@ function DummyHandCards({
   };
 
   return (
-    <div className={cn('hand dummy-hand dummy-hand-stacks', layout === 'side' && 'dummy-hand-side')}>
+    <div className="hand dummy-hand dummy-hand-stacks">
       {suitStacks(cards).map(({ suit, cards: stack }) => (
         <div className="dummy-hand-stack" key={suit} data-count={stack.length}>
           {stack.length === 0 ? (
@@ -525,12 +523,9 @@ export function GameTable({ room }: { room: RoomView }) {
   const dummyIsActive = Boolean(play && play.currentPlayer === play.dummy && playTurn);
   const myHand = sortCards(play?.myHand ?? board.myHand ?? []);
   const dummyHand = sortCards(play?.dummyHand ?? []);
-  const dummySeat = play?.dummy ?? null;
-  const dummyPosition = play ? seatPosition(tableAnchor, play.dummy) : null;
   // In live bridge dummy only comes down after the opening lead. Before that
-  // the seat keeps its footprint, but the cards stay face down.
+  // the strip keeps its footprint, but the cards stay face down.
   const dummyRevealed = Boolean(play && (play.tricks.length > 0 || play.currentTrick.length > 0));
-  const dummyIsSide = dummyPosition === 'left' || dummyPosition === 'right';
   const playingDeclarerHand = Boolean(play?.playingDeclarerHand);
   const viewerIsDummy = Boolean(play && play.dummy === viewerSeat);
   const mainHand = sortCards(playingDeclarerHand ? play?.declarerHand ?? [] : myHand);
@@ -705,7 +700,7 @@ export function GameTable({ room }: { room: RoomView }) {
           </div>
 
           <div className="table-dummy-slot">
-            {play && !dummyIsSide && (
+            {play && (
               <div className="table-dummy">
                 <div className="table-dummy-head">
                   <div className="flex min-w-0 items-center gap-1.5">
@@ -759,24 +754,6 @@ export function GameTable({ room }: { room: RoomView }) {
                 won={winningSeat === leftSeat}
                 lastCall={lastCallForSeat[leftSeat]}
               />
-              {play && dummySeat === leftSeat && (
-                <div className="side-dummy-slot">
-                  <span className="side-dummy-label">{t('Dummy', 'Dziadek')}</span>
-                  {dummyRevealed ? (
-                    <DummyHandCards
-                      cards={dummyHand}
-                      legal={play.legal}
-                      active={dummyIsActive}
-                      spectator={spectator}
-                      hintKeys={hintKeys}
-                      onPlay={(card) => void attemptPlay(card, true)}
-                      layout="side"
-                    />
-                  ) : (
-                    <CardBacks count={dummyHand.length} max={3} small />
-                  )}
-                </div>
-              )}
             </div>
 
             <div className="trick-area">
@@ -873,24 +850,6 @@ export function GameTable({ room }: { room: RoomView }) {
                 won={winningSeat === rightSeat}
                 lastCall={lastCallForSeat[rightSeat]}
               />
-              {play && dummySeat === rightSeat && (
-                <div className="side-dummy-slot right">
-                  <span className="side-dummy-label">{t('Dummy', 'Dziadek')}</span>
-                  {dummyRevealed ? (
-                    <DummyHandCards
-                      cards={dummyHand}
-                      legal={play.legal}
-                      active={dummyIsActive}
-                      spectator={spectator}
-                      hintKeys={hintKeys}
-                      onPlay={(card) => void attemptPlay(card, true)}
-                      layout="side"
-                    />
-                  ) : (
-                    <CardBacks count={dummyHand.length} max={3} small />
-                  )}
-                </div>
-              )}
             </div>
           </div>
 
