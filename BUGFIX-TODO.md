@@ -92,4 +92,4 @@ All audit items are implemented. Verification: `npm run typecheck`, `npm test` (
 - [x] N7 Choose the Home tip once per mount with a lazy state initializer. (`Home.tsx`.)
 - [x] N8 Invalidate the profile cache after ratings and registration, and guard against stale in-flight scans repopulating it. Revision-guarded cache plus `tests/presence.test.ts` race test.
 
-Verification: `npm run typecheck`, `npm test` (121 tests), `npm run build`, local production smoke, and post-deploy production smoke pass.
+Verification: `npm run typecheck`, `npm test` (121 tests), `npm run build`, local production smoke, and post-deploy production smoke pass. Deployed in `dbfff4b` (Render `dep-dcf5h1etlv9c73cfdrng`); production health/config, malformed socket payload handling, spectator reconnect with an open seat, and reconnect-proof create throttling were verified live.
