@@ -108,6 +108,7 @@ app.post('/api/register', async (request, reply) => {
   }
   const result = await registerUsernameAccount(body.username, body.password);
   if (result.error) return reply.code(result.status ?? 400).send({ error: result.error });
+  roomManager?.invalidateProfileCache();
   return { ok: true, username: result.username };
 });
 

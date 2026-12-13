@@ -54,7 +54,8 @@ export function HomePage() {
   const [code, setCode] = useState('');
   const [spectator, setSpectator] = useState(false);
   const [joining, setJoining] = useState(false);
-  const tip = tips[Math.floor(Math.random() * tips.length)]!;
+  // Choose one tip per visit instead of re-rolling on every store update.
+  const [tip] = useState(() => tips[Math.floor(Math.random() * tips.length)]!);
 
   const publicRooms = rooms.filter((entry) => entry.visibility === 'public').slice(0, 4);
   const onlinePlayers = players.filter((player) => player.online && player.id !== profile?.id).slice(0, 4);

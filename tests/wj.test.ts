@@ -720,6 +720,22 @@ describe('WJ chart fallthrough regressions', () => {
     }
   });
 
+  it('answers Gerber king asks with legal bids at every level', () => {
+    const cards = hand({ S: 'Q32', H: 'Q32', D: 'K32', C: 'KJ32' });
+    const cases: Array<[string[], { level: number; strain: 'C' | 'D' | 'H' | 'S' | 'NT' }]> = [
+      [['1NT', 'P', '4C', 'P', '4D', 'P', '4H', 'P'], { level: 5, strain: 'C' }],
+      [['1NT', 'P', '4C', 'P', '4H', 'P', '4S', 'P'], { level: 5, strain: 'D' }],
+      [['1NT', 'P', '4C', 'P', '4S', 'P', '4NT', 'P'], { level: 5, strain: 'H' }],
+      [['1NT', 'P', '4C', 'P', '4NT', 'P', '5C', 'P'], { level: 5, strain: 'S' }],
+      [['1NT', 'P', '4C', 'P', '5C', 'P', '5D', 'P'], { level: 5, strain: 'NT' }]
+    ];
+    for (const [calls, expected] of cases) {
+      const suggestion = topCall({ hand: cards, auction: auctionOf(calls), seat: 'N' });
+      expect(suggestion.call).toEqual({ type: 'bid', ...expected });
+      expect(suggestion.rule).toBe('gerber-kings-2');
+    }
+  });
+
   it('answers Blackwood 5NT with four aces and the trump king', () => {
     const suggestion = topCall({
       hand: hand({ S: 'AK32', H: 'A32', D: 'A32', C: 'A32' }),

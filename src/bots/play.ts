@@ -55,9 +55,13 @@ function currentWinner(state: PlayState): { seat: Seat; card: Card } | null {
 }
 
 function isBoss(card: Card, seen: Card[], hand: Card[], trump: Suit | null): boolean {
-  // A card is not boss if the same hand still holds a higher card in the suit.
-  // Cards already played (seen) do not disqualify it — they are gone.
+  // A card is boss only when every higher card in the suit has already been
+  // played and this hand does not hold one itself. Hidden higher honours stay
+  // unaccounted, so the card is not a sure winner.
   if (hand.some((c) => c.suit === card.suit && c.rank > card.rank)) return false;
+  for (let rank = card.rank + 1; rank <= 14; rank++) {
+    if (!seen.some((c) => c.suit === card.suit && c.rank === rank)) return false;
+  }
   if (trump && card.suit !== trump && card.rank === 14) {
     // A side-suit ace can still be ruffed. Treat it as a sure boss only once
     // every trump has already appeared.
@@ -359,15 +363,6 @@ export function chooseCard(state: PlayState, seat: Seat, options: BotPlayOptions
     return chooseExpert(state, seat, rng);
   }
   return chooseHeuristic(state, seat, level);
-}
-
-/** True when every remaining card in hand is a boss in its suit. */
-export function canClaimAll(state: PlayState, seat: Seat): boolean {
-  const hand = state.hands[seat];
-  if (hand.length === 0) return false;
-  const seen = cardsPlayed(state);
-  const trump = trumpSuit(state.contract);
-  return hand.every((card) => isBoss(card, seen, hand, trump));
 }
 
 export function cardLabel(card: Card): string {

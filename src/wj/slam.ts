@@ -170,17 +170,20 @@ export function isGerberKingAsk(analysis: Analysis): boolean {
   return !!next && last.call.strain === next && last.call.level === askLevel;
 }
 
+const BID_STEPS: GerberStrain[] = ['C', 'D', 'H', 'S', 'NT'];
+
+/** The next legal bids above a king ask, in normal auction order. */
 function stepsAbove(start: { level: number; strain: GerberStrain }, count: number): { level: number; strain: GerberStrain }[] {
   const steps: { level: number; strain: GerberStrain }[] = [];
   let level = start.level;
-  let index = GERBER_STEPS.indexOf(start.strain);
+  let index = BID_STEPS.indexOf(start.strain);
   while (steps.length < count) {
     index += 1;
-    if (index >= GERBER_STEPS.length) {
+    if (index >= BID_STEPS.length) {
       index = 0;
       level += 1;
     }
-    steps.push({ level, strain: GERBER_STEPS[index]! });
+    steps.push({ level, strain: BID_STEPS[index]! });
   }
   return steps;
 }

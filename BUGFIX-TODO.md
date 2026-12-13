@@ -1,6 +1,6 @@
 # Bug-fix todo (from BUG-AUDIT.md)
 
-All audit items are implemented. Verification: `npm run typecheck`, `npm test` (112 tests), `npm run build`, local production smoke (`/api/health`, `/api/config`, `/api/rooms`), and production smoke after deploy (health, config, malformed socket join rejected without a crash, private room create/leave) pass.
+All audit items are implemented. Verification: `npm run typecheck`, `npm test` (121 tests), `npm run build`, local production smoke (`/api/health`, `/api/config`, `/api/rooms`), and production smoke after deploy (health, config, malformed socket join rejected without a crash, private room create/leave) pass.
 
 ## P0 — Critical
 - [x] C1 Validate every socket payload and contain handler exceptions. (`server/validation.ts`, Zod schemas per event, `safeAck`/`safeNoAck`, hardened handshake.)
@@ -80,3 +80,16 @@ All audit items are implemented. Verification: `npm run typecheck`, `npm test` (
 - [x] Add regression tests for malformed payloads, redaction, host moves, Elo, rubber totals, claims. (`tests/validation.test.ts`, `tests/rooms.test.ts`, `tests/elo.test.ts`, `tests/engine.test.ts`, `tests/analysis.test.ts`, `tests/achievements.test.ts`.)
 - [x] Run typecheck, full tests, build, local QA, production smoke. (Typecheck, 112 tests, build, local HTTP smoke, and post-deploy production HTTP/socket smoke pass.)
 - [x] Commit and deploy. (`8867b94`; Render deploy `dep-dceqkfl9el5s73bk2bag` is live.)
+
+## P6 — Re-audit (N1–N8)
+
+- [x] N1 Emit debounced presence updates instead of re-arming a dead timer forever. (`schedulePresenceBroadcast()` now calls `broadcastPresence()` once per 250 ms window; `tests/presence.test.ts`.)
+- [x] N2 Keep spectators spectators on reconnect and exempt same-room rejoins from the join quota. (Store sends `spectator` from `yourSeat`; server remembers recent players for 2 min and skips the quota for reconnects; `tests/rooms.test.ts`.)
+- [x] N3 Fix Gerber king responses to use normal bid order (C < D < H < S < NT) with level increments after NT. (King responses to 4♥/4♠/4NT asks are now legal; tests at every ask level in `tests/wj.test.ts`.)
+- [x] N4 Key rate limits by stable player key and IP instead of socket id, and stop clearing them on disconnect. (Reconnect bypass regression in `tests/rooms.test.ts`.)
+- [x] N5 Make the fallback Elo/history path retry-safe. (Pre-game rating/count snapshots, conditional profile updates, one cached rating plan per match, and one-time missing-RPC warning; `tests/elo.test.ts`.)
+- [x] N6 Remove unreachable responder branch and unused `canClaimAll()`; make `isBoss()` require every higher honour to be seen. (`tests/bots.test.ts`.)
+- [x] N7 Choose the Home tip once per mount with a lazy state initializer. (`Home.tsx`.)
+- [x] N8 Invalidate the profile cache after ratings and registration, and guard against stale in-flight scans repopulating it. Revision-guarded cache plus `tests/presence.test.ts` race test.
+
+Verification: `npm run typecheck`, `npm test` (121 tests), `npm run build`, local production smoke, and post-deploy production smoke pass.

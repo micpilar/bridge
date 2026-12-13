@@ -210,7 +210,6 @@ function afterMinorTwoOverOne(analysis: Analysis, response: '2C' | '2D'): BidSug
     if (H >= 12) return [B(3, 'NT', 8, 'minor-rebid-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')];
     if (fitLength >= 5) return [B(3, fitSuit, 8, 'minor-rebid-preference', `3${SUIT_SYMBOLS[fitSuit]} — preference for the five-card minor, 10–11 HCP.`, `3${SUIT_SYMBOLS[fitSuit]} — preferencja pięciokartowego młodszego, 10–11 PC.`)];
   }
-  if (last === '3D' && s.D >= 3) return [B(4, 'D', 8, 'minor-rebid-fit', '4♦ — diamond fit, invitational.', '4♦ — fit karowy, inwit.')];
   return [P(20)];
 }
 

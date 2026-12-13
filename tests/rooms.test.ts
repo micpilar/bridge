@@ -20,10 +20,16 @@ function harness() {
   return { manager, sockets, io };
 }
 
-function addSocket(sockets: Map<string, ManagerSocket>, id: string, name = id): ManagerSocket {
+function addSocket(
+  sockets: Map<string, ManagerSocket>,
+  id: string,
+  name = id,
+  playerKey = `${id}-key`
+): ManagerSocket {
   const socket = {
     id,
-    data: { playerKey: `${id}-key`, displayName: name },
+    handshake: { address: '127.0.0.1' },
+    data: { playerKey, displayName: name },
     emit: vi.fn(),
     join: vi.fn(),
     leave: vi.fn()
@@ -122,6 +128,43 @@ describe('RoomManager seat, redaction, and claim handling', () => {
 
     const afterLead = manager.viewFor(room, defender);
     expect(afterLead.game?.board?.play?.dummyHand).toHaveLength(13);
+  });
+
+  it('keeps create throttles when the same player reconnects with a new socket', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    for (let i = 0; i < 5; i++) {
+      expect(manager.createRoom(host, payload({ N: 'human', E: 'bot', S: 'bot', W: 'bot' })).ok).toBe(true);
+    }
+    const reconnected = addSocket(sockets, 'host-2', 'Host', 'host-key');
+    const blocked = manager.createRoom(reconnected, payload({ N: 'human', E: 'bot', S: 'bot', W: 'bot' }));
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error).toContain('Too many tables');
+  });
+
+  it('lets a recent spectator reconnect without spending the join quota', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const watcher = addSocket(sockets, 'watcher', 'Watcher', 'watcher-key');
+    expect(manager.joinRoom(watcher, created.code, true)).toMatchObject({ ok: true });
+    const room = manager.roomForSocket(host);
+    expect(room).not.toBeNull();
+    if (!room) return;
+    expect(room.seats.E.playerKey).toBeNull();
+    manager.disconnect(watcher);
+
+    // Burn the shared join bucket with code guesses from the same player.
+    const guesser = addSocket(sockets, 'guesser', 'Watcher', 'watcher-key');
+    for (let i = 0; i < 25; i++) manager.joinRoom(guesser, 'ZZZZZZ', true);
+
+    const returning = addSocket(sockets, 'watcher-2', 'Watcher', 'watcher-key');
+    expect(manager.joinRoom(returning, created.code, true)).toMatchObject({ ok: true });
+    expect(room.seats.E.playerKey).toBeNull();
+    expect(room.spectators.has(returning.id)).toBe(true);
   });
 
   it('withdraws a claim when connected humans do not answer', () => {

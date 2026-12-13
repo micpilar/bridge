@@ -58,12 +58,14 @@ import {
   recordGameHistory,
   supabaseConfigured
 } from './supabase';
-import { computeTeamElo } from './elo';
+import { computeTeamElo, type EloUpdate } from './elo';
 
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 
 const BOT_NAMES = ['Borealis', 'Polaris', 'Lumen', 'Nova', 'Vega', 'Mira', 'Orion', 'Lyra'];
+/** A player who left or dropped can resume this room without spending a join attempt. */
+const REJOIN_WINDOW_MS = 2 * 60 * 1000;
 
 interface RoomSeat extends SeatConfig {
   playerKey: string | null;
@@ -87,6 +89,17 @@ interface UndoSnapshot {
   boardIndex: number;
 }
 
+/**
+ * Elo values are computed once per match and reused by finalization retries.
+ * Recomputing from the current profiles after a partial write would apply the
+ * delta twice.
+ */
+interface RatingPlan {
+  updates: EloUpdate[];
+  deltas: Record<string, number>;
+  playerIds: string[];
+}
+
 interface Room {
   code: string;
   name: string;
@@ -100,6 +113,8 @@ interface Room {
   seats: Record<Seat, RoomSeat>;
   spectators: Map<string, Member>;
   members: Map<string, Member>;
+  /** Recently departed player keys, used only to exempt reconnects from the join quota. */
+  recentPlayers: Map<string, number>;
   match: MatchState | null;
   /** One human against three bots. No turn clock and undo always works. */
   versusBots: boolean;
@@ -116,6 +131,7 @@ interface Room {
   finalized: boolean;
   finalizing: boolean;
   finalizeAttempts: number;
+  ratingPlan: RatingPlan | null;
 }
 
 interface RoomCreatePayload {
@@ -168,6 +184,12 @@ function now(): number {
   return Date.now();
 }
 
+function socketAddress(socket: TypedSocket): string {
+  const forwarded = socket.handshake?.headers?.['x-forwarded-for'];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
+  return first?.trim() || socket.handshake?.address || 'unknown';
+}
+
 function matchId(): string {
   return makeMatchId();
 }
@@ -179,6 +201,7 @@ export class RoomManager {
   private presenceRevision = 0;
   private profileCache: { at: number; profiles: Profile[] } | null = null;
   private profileCachePromise: Promise<Profile[]> | null = null;
+  private profileCacheRevision = 0;
   private presenceBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private socketActions = new Map<string, { count: number; resetAt: number }>();
 
@@ -187,7 +210,10 @@ export class RoomManager {
     setInterval(() => this.sweep(), 60_000);
   }
 
-  /** Simple per-socket token bucket for abuse-prone actions. */
+  /**
+   * Token buckets keyed by stable player identity and IP, not socket id.
+   * A reconnect therefore cannot reset the limit by opening a new socket.
+   */
   private rateLimited(socket: TypedSocket, action: string, limit: number, windowMs: number): boolean {
     const current = now();
     if (this.socketActions.size > 5_000) {
@@ -195,14 +221,26 @@ export class RoomManager {
         if (entry.resetAt <= current) this.socketActions.delete(key);
       }
     }
-    const key = `${socket.id}:${action}`;
-    const entry = this.socketActions.get(key);
-    if (!entry || entry.resetAt <= current) {
-      this.socketActions.set(key, { count: 1, resetAt: current + windowMs });
-      return false;
+    const playerKey = socket.data.playerKey || socket.id;
+    const address = socketAddress(socket);
+    const buckets = [
+      { key: `player:${playerKey}:${action}`, limit },
+      // A shared address is weaker evidence than an account/guest key, so it
+      // gets a little more headroom for households and shared networks.
+      { key: `ip:${address}:${action}`, limit: limit * 4 }
+    ];
+    for (const bucket of buckets) {
+      const entry = this.socketActions.get(bucket.key);
+      if (entry && entry.resetAt > current && entry.count >= bucket.limit) return true;
     }
-    if (entry.count >= limit) return true;
-    entry.count += 1;
+    for (const bucket of buckets) {
+      const entry = this.socketActions.get(bucket.key);
+      if (!entry || entry.resetAt <= current) {
+        this.socketActions.set(bucket.key, { count: 1, resetAt: current + windowMs });
+      } else {
+        entry.count += 1;
+      }
+    }
     return false;
   }
 
@@ -515,6 +553,7 @@ export class RoomManager {
       },
       spectators: new Map(),
       members: new Map(),
+      recentPlayers: new Map(),
       match: null,
       versusBots: false,
       undo: null,
@@ -527,7 +566,8 @@ export class RoomManager {
       claimAccepted: new Set(),
       finalized: false,
       finalizing: false,
-      finalizeAttempts: 0
+      finalizeAttempts: 0,
+      ratingPlan: null
     };
     let hostSeat: Seat | null = null;
     const usedBotNames: string[] = [];
@@ -579,11 +619,21 @@ export class RoomManager {
     codeInput: string,
     spectator: boolean
   ): { ok: true; code: string } | { ok: false; error: string } {
-    if (this.rateLimited(socket, 'join', 20, 60_000)) {
-      return { ok: false, error: 'Too many join attempts. Try again in a minute.' };
-    }
     const code = codeInput.trim().toUpperCase();
     const room = this.rooms.get(code);
+    const recent = room?.recentPlayers.get(socket.data.playerKey);
+    const rejoining = Boolean(
+      room &&
+        (room.members.has(socket.id) ||
+          [...room.members.values()].some((member) => member.playerKey === socket.data.playerKey) ||
+          SEATS.some(
+            (seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey === socket.data.playerKey
+          ) ||
+          (recent !== undefined && now() - recent < REJOIN_WINDOW_MS))
+    );
+    if (!rejoining && this.rateLimited(socket, 'join', 20, 60_000)) {
+      return { ok: false, error: 'Too many join attempts. Try again in a minute.' };
+    }
     if (!room) return { ok: false, error: 'Room not found.' };
     if (socket.data.roomCode && socket.data.roomCode !== code) this.leaveRoom(socket);
     if (room.members.has(socket.id)) return { ok: true, code };
@@ -626,11 +676,13 @@ export class RoomManager {
     }
 
     room.updatedAt = now();
-    this.systemChat(
-      room,
-      `${socket.data.displayName} joined${seat ? ` seat ${seat}` : ' as a spectator'}.`,
-      seat ? `${socket.data.displayName} dołącza na miejsce ${seat}.` : `${socket.data.displayName} dołącza jako widz.`
-    );
+    if (!rejoining) {
+      this.systemChat(
+        room,
+        `${socket.data.displayName} joined${seat ? ` seat ${seat}` : ' as a spectator'}.`,
+        seat ? `${socket.data.displayName} dołącza na miejsce ${seat}.` : `${socket.data.displayName} dołącza jako widz.`
+      );
+    }
     this.broadcast(room);
     this.sendLobbyList();
     this.schedulePresenceBroadcast();
@@ -658,6 +710,7 @@ export class RoomManager {
     const room = this.roomOf(socket);
     if (!room) return;
     const member = room.members.get(socket.id);
+    if (member?.playerKey) room.recentPlayers.set(member.playerKey, now());
     room.members.delete(socket.id);
     socket.leave(`room:${room.code}`);
     socket.data.roomCode = undefined;
@@ -727,12 +780,10 @@ export class RoomManager {
   }
 
   disconnect(socket: TypedSocket): void {
-    for (const key of this.socketActions.keys()) {
-      if (key.startsWith(`${socket.id}:`)) this.socketActions.delete(key);
-    }
     const room = this.roomOf(socket);
     if (room) {
       const member = room.members.get(socket.id);
+      if (member?.playerKey) room.recentPlayers.set(member.playerKey, now());
       room.members.delete(socket.id);
       if (member?.seat) {
         const seat = room.seats[member.seat];
@@ -876,6 +927,7 @@ export class RoomManager {
     room.finalized = false;
     room.finalizing = false;
     room.finalizeAttempts = 0;
+    room.ratingPlan = null;
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;
@@ -1252,6 +1304,7 @@ export class RoomManager {
     room.finalized = false;
     room.finalizing = false;
     room.finalizeAttempts = 0;
+    room.ratingPlan = null;
     room.chat = [];
     room.auctionDeadline = null;
     room.playDeadline = null;
@@ -1519,31 +1572,39 @@ export class RoomManager {
         return;
       }
 
-      const players = [];
-      for (const seat of SEATS) {
-        const accountId = room.seats[seat].accountId!;
-        const profile = await getProfile(accountId);
-        if (!profile) throw new Error(`Missing profile ${accountId}`);
-        players.push({
-          id: profile.id,
-          rating: profile.rating,
-          gamesRated: profile.gamesRated,
-          side: sideOf(seat)
-        });
+      if (!room.ratingPlan) {
+        const players = [];
+        for (const seat of SEATS) {
+          const accountId = room.seats[seat].accountId!;
+          const profile = await getProfile(accountId);
+          if (!profile) throw new Error(`Missing profile ${accountId}`);
+          players.push({
+            id: profile.id,
+            rating: profile.rating,
+            gamesRated: profile.gamesRated,
+            side: sideOf(seat)
+          });
+        }
+        const updates = computeTeamElo(players, room.match.winner);
+        const deltas: Record<string, number> = {};
+        for (const update of updates) deltas[update.id] = update.delta;
+        room.ratingPlan = {
+          updates,
+          deltas,
+          playerIds: players.map((player) => player.id)
+        };
       }
-      const updates = computeTeamElo(players, room.match.winner);
-      const deltas: Record<string, number> = {};
-      for (const update of updates) deltas[update.id] = update.delta;
-      const playerIds = players.map((player) => player.id);
+      const plan = room.ratingPlan;
       await applyRatedGame({
         gameId: room.match.id,
         mode: room.match.mode,
         scores: room.match.scores,
         winner: room.match.winner,
-        playerIds,
-        deltas,
-        updates
+        playerIds: plan.playerIds,
+        deltas: plan.deltas,
+        updates: plan.updates
       });
+      this.invalidateProfileCache();
       for (const seat of SEATS) {
         const accountId = room.seats[seat].accountId!;
         const codes = await this.matchAchievements(room, sideOf(seat));
@@ -1652,12 +1713,16 @@ export class RoomManager {
     } else if (this.profileCachePromise) {
       profiles = await this.profileCachePromise;
     } else {
-      this.profileCachePromise = publicProfiles();
+      const revision = this.profileCacheRevision;
+      const pending = publicProfiles();
+      this.profileCachePromise = pending;
       try {
-        profiles = await this.profileCachePromise;
-        this.profileCache = { at: now(), profiles };
+        profiles = await pending;
+        // Do not repopulate the cache from a scan that started before an
+        // invalidation (for example a match finishing while profiles load).
+        if (revision === this.profileCacheRevision) this.profileCache = { at: now(), profiles };
       } finally {
-        this.profileCachePromise = null;
+        if (this.profileCachePromise === pending) this.profileCachePromise = null;
       }
     }
     return sortPublicPlayers(profiles.map((profile) => {
@@ -1676,16 +1741,20 @@ export class RoomManager {
     }));
   }
 
-  /** Called after a profile edit so the directory does not serve stale data. */
+  /** Called after a profile edit or rating change so the directory stays fresh. */
   invalidateProfileCache(): void {
     this.profileCache = null;
+    this.profileCachePromise = null;
+    this.profileCacheRevision += 1;
   }
 
   private schedulePresenceBroadcast(): void {
     if (!supabaseConfigured || this.presenceBroadcastTimer) return;
     this.presenceBroadcastTimer = setTimeout(() => {
       this.presenceBroadcastTimer = null;
-      this.schedulePresenceBroadcast();
+      void this.broadcastPresence().catch((error) => {
+        console.error('[presence] broadcast failed', error);
+      });
     }, 250);
   }
 

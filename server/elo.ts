@@ -11,6 +11,10 @@ export interface EloUpdate {
   id: string;
   delta: number;
   rated: boolean;
+  /** Rating before this match; lets the fallback writer detect retries. */
+  beforeRating?: number;
+  /** Rated games before this match; lets the fallback writer detect retries. */
+  beforeGamesRated?: number;
 }
 
 export function expectedScore(rating: number, opponent: number): number {
@@ -35,7 +39,13 @@ export function computeTeamElo(players: RatedPlayer[], winner: Side | 'tie' | nu
   for (const player of players) {
     const expected = player.side === 'NS' ? nsExpected : 1 - nsExpected;
     const delta = Math.round(kFactor(player.gamesRated) * (actualFor(player.side) - expected));
-    updates.push({ id: player.id, delta, rated: true });
+    updates.push({
+      id: player.id,
+      delta,
+      rated: true,
+      beforeRating: player.rating,
+      beforeGamesRated: player.gamesRated
+    });
   }
   return updates;
 }

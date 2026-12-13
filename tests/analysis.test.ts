@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardSummary } from '../src/shared/protocol';
 import type { Rng } from '../src/engine/cards';
-import type { BoardState } from '../src/engine/types';
+import type { BoardState, Seat } from '../src/engine/types';
 import { RANK_NAMES, SUIT_SYMBOLS } from '../src/engine/types';
 import { createMatch, applyAuctionCall, applyCardPlay, applyClaim, applyConcede, currentBoard } from '../src/engine/match';
 import { auctionComplete, currentBidder } from '../src/engine/auction';
@@ -68,6 +68,36 @@ function playBoard(seed: number): BoardState {
     guard += 1;
   }
   return board;
+}
+
+/**
+ * The seed-14 deal with a frozen auction and play. Keeping the cards fixed
+ * means DDS assertions do not change when bot heuristics change.
+ */
+function knownBoard(): BoardState {
+  let match = createMatch({ mode: 'single', startDealer: 'N', rng: seededRng(14) });
+  match = applyAuctionCall(match, 'N', { type: 'bid', level: 1, strain: 'NT' });
+  match = applyAuctionCall(match, 'E', { type: 'pass' });
+  match = applyAuctionCall(match, 'S', { type: 'pass' });
+  match = applyAuctionCall(match, 'W', { type: 'pass' });
+  const c = (suit: 'S' | 'H' | 'D' | 'C', rank: number) => ({ suit, rank });
+  const play: Array<[Seat, ReturnType<typeof c>]> = [
+    ['E', c('H', 14)], ['S', c('H', 5)], ['W', c('H', 4)], ['N', c('H', 2)],
+    ['E', c('H', 12)], ['S', c('H', 7)], ['W', c('H', 11)], ['N', c('H', 3)],
+    ['E', c('S', 4)], ['S', c('S', 6)], ['W', c('S', 14)], ['N', c('S', 2)],
+    ['W', c('S', 13)], ['N', c('S', 3)], ['E', c('S', 5)], ['S', c('S', 12)],
+    ['W', c('C', 13)], ['N', c('C', 9)], ['E', c('C', 7)], ['S', c('C', 2)],
+    ['W', c('D', 5)], ['N', c('D', 14)], ['E', c('D', 2)], ['S', c('D', 3)],
+    ['N', c('D', 13)], ['E', c('D', 4)], ['S', c('D', 8)], ['W', c('D', 6)],
+    ['N', c('H', 13)], ['E', c('H', 6)], ['S', c('H', 10)], ['W', c('C', 4)],
+    ['N', c('D', 12)], ['E', c('H', 9)], ['S', c('C', 14)], ['W', c('D', 7)],
+    ['N', c('C', 12)], ['E', c('C', 11)], ['S', c('C', 3)], ['W', c('C', 10)],
+    ['N', c('S', 11)], ['E', c('S', 8)], ['S', c('S', 10)], ['W', c('S', 7)],
+    ['N', c('D', 11)], ['E', c('H', 8)], ['S', c('C', 8)], ['W', c('D', 10)],
+    ['N', c('D', 9)], ['E', c('S', 9)], ['S', c('C', 5)], ['W', c('C', 6)]
+  ];
+  for (const [seat, card] of play) match = applyCardPlay(match, seat, card);
+  return currentBoard(match)!;
 }
 
 function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede'): BoardState {
@@ -171,19 +201,19 @@ describe('match analysis', () => {
   });
 
   it('reports the double-dummy blunder on a known board', async () => {
-    const board = playBoard(14);
+    const board = knownBoard();
     const analysis = await analyseMatch([toSummary(board)]);
     const item = analysis.boards[0]!.items.find(
-      (entry) => entry.trick === 6 && entry.seat === 'N' && entry.card.suit === 'D' && entry.card.rank === 9
+      (entry) => entry.trick === 1 && entry.seat === 'E' && entry.card.suit === 'H' && entry.card.rank === 14
     );
     expect(item).toBeDefined();
-    expect(item!.bestCard.suit).toBe('D');
-    expect(item!.bestCard.rank).toBe(14);
+    expect(item!.bestCard.suit).toBe('S');
+    expect(item!.bestCard.rank).toBe(5);
     expect(item!.tricksLost).toBe(1);
     expect(item!.verdict).toBe('mistake');
-    expect(item!.reason.en).toContain('A♦');
-    expect(item!.reason.en).toContain('9♦');
-    expect(item!.reason.pl).toContain('A♦');
+    expect(item!.reason.en).toContain('A♥');
+    expect(item!.reason.en).toContain('5♠');
+    expect(item!.reason.pl).toContain('5♠');
   });
 
   it('analyses a board that ended in an accepted claim', async () => {

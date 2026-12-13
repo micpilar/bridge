@@ -173,7 +173,12 @@ export const useApp = create<AppStore>((set, get) => {
       if (!currentRoom) return;
       instance.emit(
         'room:join',
-        { code: currentRoom.code },
+        {
+          code: currentRoom.code,
+          // A spectator must stay a spectator after a reconnect; otherwise an
+          // open seat would silently turn the watcher into a player.
+          spectator: currentRoom.yourSeat === 'spectator'
+        },
         (result: { ok: true; code: string } | { ok: false; error: string }) => {
           if (!result.ok && get().room?.code === currentRoom.code) set({ room: null });
         }

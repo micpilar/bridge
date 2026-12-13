@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config, supabaseConfigured } from './config';
 import type { Achievement, GameHistoryEntry, LeaderboardEntry, Profile } from '../src/shared/protocol';
 import type { ScoringMode, Side } from '../src/engine/types';
+import type { EloUpdate } from './elo';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
 import {
   isSyntheticEmail,
@@ -292,26 +293,50 @@ export async function findProfileByUsername(username: string): Promise<Profile |
 }
 
 const eloQueues = new Map<string, Promise<void>>();
+let ratedGameRpcMissing = false;
+let ratedGameFallbackWarned = false;
 
-export async function applyEloUpdates(
-  updates: Array<{ id: string; delta: number; rated: boolean }>
-): Promise<void> {
+function isMissingRatedGameRpc(error: { code?: string; message?: string }): boolean {
+  return error.code === 'PGRST202' || /could not find the function|does not exist/i.test(error.message ?? '');
+}
+
+/**
+ * Apply Elo without a transaction. The before values stored on each update
+ * make retries safe: an update that is already present is skipped, while a
+ * partial previous attempt resumes from the remaining players.
+ */
+export async function applyEloUpdates(updates: EloUpdate[]): Promise<void> {
   if (!admin) return;
   for (const update of updates) {
     const previous = eloQueues.get(update.id) ?? Promise.resolve();
     const task = previous.then(async () => {
       const profile = await getProfile(update.id);
       if (!profile) throw new Error(`Missing profile ${update.id}`);
-      const rating = Math.max(100, profile.rating + update.delta);
-      const { error } = await admin!
+      const beforeRating = update.beforeRating ?? profile.rating;
+      const beforeGames = update.beforeGamesRated ?? profile.gamesRated;
+      const afterRating = Math.max(100, beforeRating + update.delta);
+      const afterGames = beforeGames + (update.rated ? 1 : 0);
+      if (profile.rating === afterRating && profile.gamesRated === afterGames) return;
+      if (profile.rating !== beforeRating || profile.gamesRated !== beforeGames) {
+        throw new Error(`Profile ${update.id} changed before its rating update`);
+      }
+      const { data, error } = await admin!
         .from('profiles')
         .update({
-          rating,
-          games_rated: profile.gamesRated + (update.rated ? 1 : 0),
+          rating: afterRating,
+          games_rated: afterGames,
           updated_at: new Date().toISOString()
         })
-        .eq('id', update.id);
+        .eq('id', update.id)
+        .eq('rating', beforeRating)
+        .eq('games_rated', beforeGames)
+        .select('id');
       if (error) throw new Error(error.message);
+      if (!data || data.length === 0) {
+        const latest = await getProfile(update.id);
+        if (latest && latest.rating === afterRating && latest.gamesRated === afterGames) return;
+        throw new Error(`Could not apply the rating update for ${update.id}`);
+      }
     });
     eloQueues.set(update.id, task.catch(() => {}));
     await task;
@@ -320,8 +345,8 @@ export async function applyEloUpdates(
 
 /**
  * Record history and apply Elo in one transaction when the SQL helper exists.
- * Falls back to the two-step path on deployments that have not run the latest
- * schema yet. The game id makes the RPC idempotent.
+ * Falls back to the retry-safe two-step path on deployments that have not run
+ * the latest schema yet. The game id makes history idempotent.
  */
 export async function applyRatedGame(input: {
   gameId: string;
@@ -330,19 +355,33 @@ export async function applyRatedGame(input: {
   winner: Side | 'tie' | null;
   playerIds: string[];
   deltas: Record<string, number>;
-  updates: Array<{ id: string; delta: number; rated: boolean }>;
+  updates: EloUpdate[];
 }): Promise<boolean> {
   if (!admin) return false;
-  const { error } = await admin.rpc('apply_rated_game', {
-    p_game_id: input.gameId,
-    p_mode: input.mode,
-    p_scores: input.scores,
-    p_winner: input.winner,
-    p_player_ids: input.playerIds,
-    p_deltas: input.deltas
-  });
-  if (!error) return true;
-  console.error('[ratings] apply_rated_game RPC unavailable, using fallback', error.message);
+  if (!ratedGameRpcMissing) {
+    const { error } = await admin.rpc('apply_rated_game', {
+      p_game_id: input.gameId,
+      p_mode: input.mode,
+      p_scores: input.scores,
+      p_winner: input.winner,
+      p_player_ids: input.playerIds,
+      p_deltas: input.deltas
+    });
+    if (!error) return true;
+    if (isMissingRatedGameRpc(error)) {
+      ratedGameRpcMissing = true;
+      if (!ratedGameFallbackWarned) {
+        ratedGameFallbackWarned = true;
+        console.warn(
+          '[ratings] apply_rated_game is not installed; using the retry-safe fallback. Run supabase/schema.sql.'
+        );
+      }
+    } else {
+      // A timeout may leave the RPC committed. The fallback detects already
+      // applied ratings by their before values, so it is still safe here.
+      console.error('[ratings] apply_rated_game failed; using fallback', error.message);
+    }
+  }
   await applyEloUpdates(input.updates);
   await recordGameHistory(input.gameId, input.mode, input.scores, input.winner, input.playerIds, input.deltas);
   return false;

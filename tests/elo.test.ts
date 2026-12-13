@@ -35,4 +35,14 @@ describe('Elo', () => {
     const updates = computeTeamElo(players(0), 'NS');
     expect(updates.map((update) => update.delta)).toEqual([20, 20, -20, -20]);
   });
+
+  it('carries the pre-game rating and game count so retries are idempotent', () => {
+    const updates = computeTeamElo(players(7), 'EW');
+    expect(updates.map(({ beforeRating, beforeGamesRated }) => [beforeRating, beforeGamesRated])).toEqual([
+      [1000, 7],
+      [1000, 7],
+      [1000, 7],
+      [1000, 7]
+    ]);
+  });
 });

@@ -200,6 +200,40 @@ Separate from defects above: places where names, comments, docs or UI text promi
 
 No tests exist for: `server/elo.ts` (would have caught H1), rubber *totals* (H3 — test asserts legs/games only), `RoomManager` (seat/host moves H2/H6, claim timeout H5, redaction C2/C3, malformed payloads C1), reconnect (H4), or Supabase helpers (M1/M5/M6/M13). The WJ fuzz test checks legality/completion, not chart correctness, so L2-class issues pass. Recommended first regressions: Elo both-winner cases, rubber partscore totals, a redaction test asserting defender/spectator views contain no dummy/declarer cards before the lead and no other seat's `playerKey`, a malformed-payload test per socket event, and host seat-move/rematch tests.
 
+## Post-fix verification (commit `8867b94`, re-audit 2026-12-12)
+
+`npm run typecheck`, `npm test` (112 tests, 10 files) and `npm run build` all pass. Independently re-executed against the fixed code:
+
+- **C1 fixed:** malformed `room:join {}` now acks `{ok:false,error:'Invalid room code.'}`; server stays alive.
+- **C2 fixed:** room views have no `hostKey` (verified live — `undefined` for a member and a spectator).
+- **C3 fixed:** defender and spectator views show `dummyHand` length 0 before the opening lead (verified live).
+- **H1 fixed:** equal-rating deltas are now NS-win `[12,12,-12,-12]`, EW-win `[-12,-12,12,12]`; favourites/upsets behave correctly.
+- **H2 fixed:** host flag moves with the host seat; configure works after the move, start blocked only by the genuinely open seat (verified live).
+- **H3 fixed:** rubber total for 2♥ making 9 is now 140, matching duplicate/Chicago.
+- **WJ (M14) probes fixed:** 1♣–1♦ opener with five diamonds now rebids 2♦; strong balanced responders over 1♣/1♦ bid 3NT with correct texts; 1♦–2♦ opener with 16 HCP bids 3♦; negative responder no longer passes strong jump rebids; penalty double vs strong 2NT gone (kept vs 1NT); weak-2♦ opener passes a min invite (3♦) and answers 2NT with 3♦; 1NT–X jump-to-3 forcing now offered and outranks XX; 1♣–X no longer suggests XX; 1NT–3♣–3♦ responder bids 3NT; 1♥–1NT–2NT responder accepts with 10 HCP; 15–17 opener after 1♣–1♥ bids 3♥; extended fuzz (300 expert + 300 friendly deals) still clean.
+
+**Remaining / newly introduced issues found in the fix commit:**
+
+- **N1 (regression, Medium-High). Presence broadcasts are dead.** `schedulePresenceBroadcast()` (`rooms.ts:1684-1690`) only re-arms a 250 ms timer forever — it never calls `broadcastPresence()`, which now has no callers at all. `presence:update` is therefore never emitted; directory online/room state is only as fresh as the last REST refresh, and the perpetual timer runs for the life of the process after the first presence event. Fix the timer callback to actually broadcast (debounced) and stop re-arming when nothing changed.
+- **N2 (Medium). Auto-rejoin steals seats for spectators.** The store's reconnect handler re-emits `room:join {code}` with no spectator flag (`store.ts` `connect` handler); `joinRoom` then assigns any open human seat. Verified live: a spectator in a lobby with an open seat became the seated player E after reconnecting. Rejoin should preserve a remembered spectator role (send the flag the member originally used), and should not consume the 20/min join quota on ordinary reconnects.
+- **N3 (Medium, regression). Gerber king responses generate illegal bids at the 4-level.** `stepsAbove()` (`slam.ts`) advances strain NT→C without incrementing level, so after king asks of 4H (`1NT–4♣–4♦–4H`), 4S (after 4H) and 4NT (after 4S) most responses are illegal bids that `legalSuggestions` filters out — verified: responder with 2 kings to a 4H/4S/4NT king ask, and with 0 kings to a 4NT ask, gets pass-only. Asks at the 5-level work. (Asker-side suggestions at every level work.)
+- **N4 (Medium). Socket rate limits are bypassable by reconnecting.** Buckets are keyed by `socket.id` (`rooms.ts:191-207`) and `disconnect()` deletes the socket's entries, so the join/create/chat/invite quotas reset on every new connection — join-attempt guessing against private codes remains effectively unthrottled for a reconnect-looping client. Key limits by playerKey/IP as well.
+- **N5 (Medium, conditional). Fallback Elo path is not retry-safe.** If the deployed DB lacks `apply_rated_game`, `applyRatedGame` falls back to per-player read-modify-write (`supabase.ts:346-347`); finalization retries up to 3 times, and a retry after a partial fallback application re-applies deltas to already-updated players (double-counting). It is safe only once the schema RPC is actually applied in Supabase — worth confirming in production, since the fallback also logs an error on every rated game until then.
+- **N6 (Low).** `afterMinorTwoOverOne` contains an unreachable `last === '3D'` branch (`responder.ts:213`, handled at l.200). `canClaimAll()` remains exported but unused, and `isBoss` still returns true for a card whose higher honour is in a hidden hand (heuristic overclaim in hint text when a trump contract is involved is mitigated, not eliminated).
+- **N7 (Low).** Home page tip is still chosen with `Math.random()` in the component body (`Home.tsx:57`), so it re-rolls on every store-driven re-render instead of once per visit.
+- **N8 (Low).** Profile cache is only invalidated on `PATCH /api/me`; rating changes and registrations serve stale directory data for up to 60 s (and, with N1, nothing pushes updates anyway). The in-flight cache promise can also repopulate the cache after an invalidation that raced it.
+
+**Re-audit fixes (N1–N8) verified:**
+
+- **N1 fixed:** the 250 ms debounce now performs one `broadcastPresence()` and does not re-arm; a presence event schedules the next broadcast. `tests/presence.test.ts` asserts exactly one `presence:update` per burst.
+- **N2 fixed:** the store rejoin sends `spectator: currentRoom.yourSeat === 'spectator'`, and the server exempts same-room reconnects from the join quota for two minutes. Regression tests cover a spectator reconnect with an open seat and a throttled reconnect.
+- **N3 fixed:** `stepsAbove()` now follows normal bid order (`C < D < H < S < NT`) and increments the level after NT. King responses after 4♥, 4♠, 4NT, 5♣ and 5♦ asks are legal and tested.
+- **N4 fixed:** token buckets are keyed by stable `playerKey` and IP (with 4× IP headroom) and are no longer deleted on disconnect. A reconnect-loop create/join test confirms the quota survives a new socket.
+- **N5 fixed:** production does not have `apply_rated_game` installed (`PGRST202`), so the fallback is the live path. Updates now carry the pre-game rating/count, are applied with conditional `.eq()` writes, and each match caches one rating plan so finalization retries skip already-applied players. Missing-RPC logging is one-time.
+- **N6 fixed:** the unreachable `3D` branch and unused `canClaimAll()` are gone; `isBoss()` only reports a card as boss when every higher honour has been played. `tests/bots.test.ts` covers hidden honours, higher cards in hand, and the trump-ruff exception.
+- **N7 fixed:** the Home tip uses a lazy `useState` initializer, so it is chosen once per mount.
+- **N8 fixed:** registration and rating finalization invalidate the profile cache; a revision guard prevents an in-flight scan from repopulating stale data. The race is covered in `tests/presence.test.ts`.
+
 ## Method & evidence
 
 Findings were verified by reading the code and, for C1–C3, H1–H3 and M14, by executing reproductions against a locally started server (malformed `room:join` crash; four-client room inspecting defender/spectator views and `hostKey`; host seat-move start rejection) and by running the Elo/scoring/`suggestBids` functions directly on constructed hands. The DDS worker's `import("module")` build warning was checked in the built bundle and is a dead Node-only branch — not a bug.
