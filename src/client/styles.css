@@ -844,30 +844,48 @@ a {
   margin-left: calc(var(--card-w, 1.6rem) * -0.5);
 }
 
-/* Keep very long suits inside their half of the dummy strip. */
-.dummy-hand-stack[data-count='7'] .playing-card + .playing-card {
-  margin-left: calc(var(--card-w, 1.6rem) * -0.55);
-}
-
-.dummy-hand-stack[data-count='8'] .playing-card + .playing-card {
-  margin-left: calc(var(--card-w, 1.6rem) * -0.58);
-}
-
-.dummy-hand-stack[data-count='9'] .playing-card + .playing-card {
+/* Longer suits overlap more so a pair of suit groups always fits the
+   two-column phone layout. */
+.dummy-hand-stack[data-count='6'] .playing-card + .playing-card {
   margin-left: calc(var(--card-w, 1.6rem) * -0.6);
 }
 
-.dummy-hand-stack[data-count='10'] .playing-card + .playing-card {
-  margin-left: calc(var(--card-w, 1.6rem) * -0.62);
+.dummy-hand-stack:is(
+  [data-count='7'],
+  [data-count='8'],
+  [data-count='9'],
+  [data-count='10'],
+  [data-count='11'],
+  [data-count='12'],
+  [data-count='13']
+) .playing-card + .playing-card {
+  margin-left: calc(var(--card-w, 1.6rem) * -0.7);
 }
 
-.dummy-hand-stack[data-count='11'] .playing-card + .playing-card {
-  margin-left: calc(var(--card-w, 1.6rem) * -0.64);
+/* The very tight long-suit stack needs a smaller corner to keep the rank
+   fully visible. */
+.dummy-hand-stack:is(
+  [data-count='7'],
+  [data-count='8'],
+  [data-count='9'],
+  [data-count='10'],
+  [data-count='11'],
+  [data-count='12'],
+  [data-count='13']
+) .card-corner .rank {
+  font-size: calc(var(--card-w, 1.6rem) * 0.24);
 }
 
-.dummy-hand-stack[data-count='12'] .playing-card + .playing-card,
-.dummy-hand-stack[data-count='13'] .playing-card + .playing-card {
-  margin-left: calc(var(--card-w, 1.6rem) * -0.66);
+.dummy-hand-stack:is(
+  [data-count='7'],
+  [data-count='8'],
+  [data-count='9'],
+  [data-count='10'],
+  [data-count='11'],
+  [data-count='12'],
+  [data-count='13']
+) .card-corner .suit {
+  font-size: calc(var(--card-w, 1.6rem) * 0.22);
 }
 
 /* A void suit keeps its group in place so the dummy always reads as four
