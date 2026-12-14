@@ -1463,7 +1463,7 @@ export function GameTable({ room }: { room: RoomView }) {
             {!spectator && play?.status === 'playing' && (
               <>
                 <button type="button" className="btn btn-ghost w-full !justify-start" onClick={() => { setMenuOpen(false); setClaimOpen(true); }} disabled={!playTurn}><Hand size={15} /> {t('Claim tricks', 'Zgłoś roszczenie')}</button>
-                <button type="button" className="btn btn-ghost w-full !justify-start !text-[var(--danger)]" onClick={() => { setMenuOpen(false); setConcedeOpen(true); }}><Flag size={15} /> {t('Concede deal', 'Poddaj rozdanie')}</button>
+                <button type="button" className="btn btn-ghost w-full !justify-start !text-[var(--danger)]" onClick={() => { setMenuOpen(false); setConcedeOpen(true); }} disabled={Boolean(undoRequest)}><Flag size={15} /> {t('Concede deal', 'Poddaj rozdanie')}</button>
               </>
             )}
           </div>
@@ -1538,6 +1538,7 @@ export function GameTable({ room }: { room: RoomView }) {
             <button
               type="button"
               className="btn btn-danger"
+              disabled={Boolean(undoRequest)}
               onClick={async () => {
                 await concede();
                 setConcedeOpen(false);

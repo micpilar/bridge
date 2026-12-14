@@ -139,7 +139,7 @@ Key architectural decisions:
 | Path | Purpose |
 | --- | --- |
 | `play.ts` | Heuristic lead/follow scoring (`leadScore`, `followScore`), boss-card detection, hidden-hand sampling, Monte Carlo playout, expert chooser (24 sampled worlds after trick 3), friendly randomness, `chooseCard()`. |
-| `hints.ts` | `hintCards()` ranks up to 3 legal cards from the expert chooser and attaches bilingual, plain-language reasons (cash winner, establish, low lead, partner winning, win boss, follow low, ruff, discard). |
+| `hints.ts` | `hintCards()` ranks every legal card with the deterministic heuristic (club ranking for friendly hints) and attaches bilingual, plain-language reasons to the top 3 (cash winner, establish, low lead, partner winning, win boss, follow low, ruff, discard). |
 
 ### `src/shared` — shared contracts
 

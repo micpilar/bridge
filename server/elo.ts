@@ -25,6 +25,33 @@ export function kFactor(gamesRated: number): number {
   return gamesRated < 20 ? 40 : 24;
 }
 
+/**
+ * Rebase a cached plan on the profiles as they are now. An update whose after
+ * values are already present was applied by an earlier attempt and is kept as
+ * is (the writer skips it). Anything else gets fresh conditional-write bases,
+ * so a concurrent rated game does not make every retry fail on stale values.
+ */
+export function refreshEloBeforeValues(
+  updates: EloUpdate[],
+  profiles: readonly Pick<RatedPlayer, 'id' | 'rating' | 'gamesRated'>[]
+): EloUpdate[] {
+  const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+  return updates.map((update) => {
+    const profile = byId.get(update.id);
+    if (!profile) throw new Error(`Missing profile ${update.id}`);
+    const beforeRating = update.beforeRating ?? profile.rating;
+    const beforeGames = update.beforeGamesRated ?? profile.gamesRated;
+    const afterRating = Math.max(100, beforeRating + update.delta);
+    const afterGames = beforeGames + (update.rated ? 1 : 0);
+    if (profile.rating === afterRating && profile.gamesRated === afterGames) return update;
+    return {
+      ...update,
+      beforeRating: profile.rating,
+      beforeGamesRated: profile.gamesRated
+    };
+  });
+}
+
 export function computeTeamElo(players: RatedPlayer[], winner: Side | 'tie' | null): EloUpdate[] {
   if (players.length !== 4) return [];
   const ns = players.filter((player) => player.side === 'NS');

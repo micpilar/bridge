@@ -58,7 +58,7 @@ import {
   recordGameHistory,
   supabaseConfigured
 } from './supabase';
-import { computeTeamElo, type EloUpdate } from './elo';
+import { computeTeamElo, refreshEloBeforeValues, type EloUpdate } from './elo';
 
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
@@ -199,10 +199,24 @@ function now(): number {
   return Date.now();
 }
 
+function headerValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * The first X-Forwarded-For entry is supplied by the client and can be spoofed.
+ * Prefer Cloudflare's client-IP header, otherwise take the last hop, which is
+ * the address appended by the proxy closest to us. That keeps guest rate
+ * limits pinned to the real connection instead of a rotating header.
+ */
 function socketAddress(socket: TypedSocket): string {
-  const forwarded = socket.handshake?.headers?.['x-forwarded-for'];
-  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
-  return first?.trim() || socket.handshake?.address || 'unknown';
+  const headers = socket.handshake?.headers ?? {};
+  const cloudflare = headerValue(headers['cf-connecting-ip'])?.trim();
+  if (cloudflare) return cloudflare;
+  const forwardedRaw = headers['x-forwarded-for'];
+  const forwarded = Array.isArray(forwardedRaw) ? forwardedRaw.join(',') : forwardedRaw;
+  const hops = forwarded?.split(',').map((hop) => hop.trim()).filter(Boolean) ?? [];
+  return hops[hops.length - 1] || socket.handshake?.address || 'unknown';
 }
 
 function matchId(): string {
@@ -226,8 +240,10 @@ export class RoomManager {
   }
 
   /**
-   * Token buckets keyed by stable player identity and IP, not socket id.
-   * A reconnect therefore cannot reset the limit by opening a new socket.
+   * Token buckets keyed by stable account identity and IP, not socket id or a
+   * client-supplied guest key. A reconnect or a new guest key therefore cannot
+   * reset the limit. Signed-in players get an account bucket plus four times
+   * the IP headroom for shared networks; guests are limited by IP alone.
    */
   private rateLimited(socket: TypedSocket, action: string, limit: number, windowMs: number): boolean {
     const current = now();
@@ -236,13 +252,11 @@ export class RoomManager {
         if (entry.resetAt <= current) this.socketActions.delete(key);
       }
     }
-    const playerKey = socket.data.playerKey || socket.id;
+    const accountId = socket.data.accountId;
     const address = socketAddress(socket);
     const buckets = [
-      { key: `player:${playerKey}:${action}`, limit },
-      // A shared address is weaker evidence than an account/guest key, so it
-      // gets a little more headroom for households and shared networks.
-      { key: `ip:${address}:${action}`, limit: limit * 4 }
+      ...(accountId ? [{ key: `account:${accountId}:${action}`, limit }] : []),
+      { key: `ip:${address}:${action}`, limit: accountId ? limit * 4 : limit }
     ];
     for (const bucket of buckets) {
       const entry = this.socketActions.get(bucket.key);
@@ -1071,6 +1085,18 @@ export class RoomManager {
     return SEATS.filter((seat) => seat !== request.by && room.seats[seat].kind !== 'empty');
   }
 
+  /**
+   * The answer clock starts when the takeback is proposed, not after the bots
+   * have voted. A disconnected human gets the shorter reconnect window.
+   */
+  private undoAnswerDelay(room: Room, request: UndoRequest): number | null {
+    const humans = this.undoResponders(room, request).filter(
+      (seat) => room.seats[seat].kind === 'human'
+    );
+    if (humans.length === 0) return null;
+    return humans.every((seat) => room.seats[seat].connected) ? 45_000 : 12_000;
+  }
+
   undoPlay(socket: TypedSocket): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room || !room.match) return { ok: false, error: 'No active match.' };
@@ -1097,8 +1123,11 @@ export class RoomManager {
       this.restoreUndo(room, snapshot);
       return { ok: true };
     }
-    room.undoRequest = { by: seat, snapshot, accepted: new Set(), deadline: null };
-    room.undoDeadline = null;
+    const request: UndoRequest = { by: seat, snapshot, accepted: new Set(), deadline: null };
+    const answerDelay = this.undoAnswerDelay(room, request);
+    request.deadline = answerDelay == null ? null : now() + answerDelay;
+    room.undoRequest = request;
+    room.undoDeadline = request.deadline;
     room.updatedAt = now();
     const name = room.seats[seat].name ?? seat;
     this.systemChat(
@@ -1617,17 +1646,19 @@ export class RoomManager {
           this.acceptUndo(room, 'The takeback was accepted.', 'Cofnięcie zostało przyjęte.');
           return;
         }
-        // Every responder shares the turn clock. When it runs out their silence
+        // The clock starts at proposal time. When it runs out their silence
         // accepts the takeback, so a slow or disconnected player cannot stall it.
         if (request.deadline == null) {
-          const allConnected = pendingHumans.every((seat) => room.seats[seat].connected);
-          request.deadline = now() + (allConnected ? 45_000 : 12_000);
+          const delay = this.undoAnswerDelay(room, request);
+          request.deadline = delay == null ? null : now() + delay;
         }
         room.undoDeadline = request.deadline;
-        room.timer = setTimeout(
-          () => this.autoAcceptUndo(room),
-          Math.max(0, request.deadline - now())
-        );
+        if (request.deadline != null) {
+          room.timer = setTimeout(
+            () => this.autoAcceptUndo(room),
+            Math.max(0, request.deadline - now())
+          );
+        }
         return;
       }
       if (play.status === 'claim' && play.claim) {
@@ -1877,12 +1908,33 @@ export class RoomManager {
       room.finalizeAttempts += 1;
       console.error('[ratings] finalization failed', room.code, error);
       if (room.finalizeAttempts < 3 && this.rooms.get(room.code) === room) {
+        await this.refreshRatingPlan(room);
         setTimeout(() => {
           void this.finalizeRatings(room);
         }, 2_000 * room.finalizeAttempts);
       }
     } finally {
       room.finalizing = false;
+    }
+  }
+
+  /**
+   * A profile can change between building the cached Elo plan and applying it
+   * (another rated table finishing, or an admin edit). Rebase the cached plan
+   * before a retry so the conditional writes are not permanently stale.
+   */
+  private async refreshRatingPlan(room: Room): Promise<void> {
+    const plan = room.ratingPlan;
+    if (!plan) return;
+    try {
+      const profiles = await Promise.all(plan.updates.map((update) => getProfile(update.id)));
+      if (profiles.some((profile) => !profile)) return;
+      plan.updates = refreshEloBeforeValues(
+        plan.updates,
+        profiles as Profile[]
+      );
+    } catch (refreshError) {
+      console.error('[ratings] could not refresh the rating plan', room.code, refreshError);
     }
   }
 

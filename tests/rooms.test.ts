@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, MatchState, Seat } from '../src/engine/types';
-import { applyAuctionCall, createMatch } from '../src/engine/match';
+import { applyAuctionCall, createMatch, currentBoard } from '../src/engine/match';
 import { RoomManager } from '../server/rooms';
 
 vi.mock('../server/supabase', async (importOriginal) => {
@@ -61,6 +61,26 @@ function playableMatch(): MatchState {
   match = applyAuctionCall(match, 'S', { type: 'pass' });
   match = applyAuctionCall(match, 'W', { type: 'pass' });
   return match;
+}
+
+/** Two humans (N declarer, E defender) and two bots, with E's lead on the table. */
+function takebackTable() {
+  const { manager, sockets, io } = harness();
+  const north = addSocket(sockets, 'north', 'North');
+  const east = addSocket(sockets, 'east', 'East');
+  const created = manager.createRoom(
+    north,
+    payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' })
+  );
+  if (!created.ok) throw new Error(created.error);
+  expect(manager.joinRoom(east, created.code, false)).toMatchObject({ ok: true });
+  const room = manager.roomForSocket(north);
+  if (!room) throw new Error('Missing room');
+  expect(manager.startRoom(room, north)).toMatchObject({ ok: true });
+  room.match = playableMatch();
+  const lead = room.match.boards[0]!.play!.hands.E[0] as Card;
+  expect(manager.playCard(east, lead)).toMatchObject({ ok: true });
+  return { manager, room, north, east, io };
 }
 
 describe('RoomManager seat, redaction, and claim handling', () => {
@@ -197,5 +217,119 @@ describe('RoomManager seat, redaction, and claim handling', () => {
     expect(room.match.boards[0]!.play?.status).toBe('playing');
     expect(room.match.boards[0]!.play?.claim).toBeUndefined();
     expect(room.claimDeadline).toBeNull();
+  });
+
+  it('starts the takeback clock at proposal and auto-accepts on silence', async () => {
+    const { manager, room, north, east } = takebackTable();
+
+    expect(manager.undoPlay(east)).toMatchObject({ ok: true });
+    const view = manager.viewFor(room, north);
+    expect(view.undoDeadline).not.toBeNull();
+    expect((view.undoDeadline ?? 0) - Date.now()).toBe(45_000);
+    expect(view.game?.board?.play?.undoRequest?.by).toBe('E');
+    expect(view.game?.board?.play?.canRespondToUndo).toBe(true);
+    expect(view.game?.board?.play?.controllable).toBe(false);
+
+    // Play is paused while the table answers.
+    const dummyCard = currentBoard(room.match!)!.play!.hands.S[0] as Card;
+    expect(manager.playCard(north, dummyCard)).toMatchObject({
+      ok: false,
+      error: 'Wait for the takeback request to be answered.'
+    });
+    expect(manager.claim(north, 1)).toMatchObject({ ok: false });
+    expect(manager.concede(north)).toMatchObject({ ok: false });
+
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    const board = currentBoard(room.match!)!;
+    expect(board.play?.currentPlayer).toBe('E');
+    expect(board.play?.hands.E).toHaveLength(13);
+    expect(room.undo).toBeNull();
+    expect(room.undoRequest).toBeNull();
+    expect(room.undoDeadline).toBeNull();
+  });
+
+  it('uses the shorter takeback clock when a responder is disconnected', async () => {
+    const { manager, room, north, east } = takebackTable();
+    room.seats.N.connected = false;
+
+    expect(manager.undoPlay(east)).toMatchObject({ ok: true });
+    const view = manager.viewFor(room, north);
+    expect((view.undoDeadline ?? 0) - Date.now()).toBe(12_000);
+
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    const board = currentBoard(room.match!)!;
+    expect(board.play?.currentPlayer).toBe('E');
+    expect(board.play?.hands.E).toHaveLength(13);
+    expect(room.undoRequest).toBeNull();
+  });
+
+  it('restores the position when every responder accepts', async () => {
+    const { manager, room, north, east } = takebackTable();
+    expect(manager.undoPlay(east)).toMatchObject({ ok: true });
+    expect(manager.respondToUndo(north, true)).toMatchObject({ ok: true });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    let board = currentBoard(room.match!)!;
+    expect(board.play?.currentPlayer).toBe('E');
+    expect(board.play?.hands.E).toHaveLength(13);
+    expect(room.undo).toBeNull();
+
+    // A replay gets a fresh snapshot, so a second takeback is allowed.
+    const replay = board.play!.hands.E[0] as Card;
+    expect(manager.playCard(east, replay)).toMatchObject({ ok: true });
+    expect(manager.undoPlay(east)).toMatchObject({ ok: true });
+    expect(manager.respondToUndo(north, true)).toMatchObject({ ok: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    board = currentBoard(room.match!)!;
+    expect(board.play?.currentPlayer).toBe('E');
+    expect(board.play?.hands.E).toHaveLength(13);
+  });
+
+  it('rejects a takeback on one objection and blocks the proposer until their next play', () => {
+    const { manager, room, north, east } = takebackTable();
+    expect(manager.undoPlay(east)).toMatchObject({ ok: true });
+    expect(manager.respondToUndo(north, false)).toMatchObject({ ok: true });
+
+    const board = currentBoard(room.match!)!;
+    expect(board.play?.hands.E).toHaveLength(12);
+    expect(room.undo).toBeNull();
+
+    const view = manager.viewFor(room, east);
+    expect(view.game?.board?.play?.undoRequest).toBeUndefined();
+    expect(view.game?.board?.play?.canUndo).toBe(false);
+    expect(manager.undoPlay(east)).toMatchObject({
+      ok: false,
+      error: 'You can propose another takeback on your next turn.'
+    });
+  });
+
+  it('pins guest quotas to the proxy-appended address, not a rotating key or first hop', () => {
+    const { manager, sockets } = harness();
+    const createAs = (id: string, firstHop: string) => {
+      const socket = addSocket(sockets, id, id, `${id}-key`);
+      (socket.handshake as unknown as { headers: Record<string, string> }).headers = {
+        'x-forwarded-for': `${firstHop}, 9.9.9.9`
+      };
+      return socket;
+    };
+
+    for (let i = 0; i < 5; i += 1) {
+      expect(
+        manager.createRoom(
+          createAs(`guest-${i}`, `10.0.0.${i}`),
+          payload({ N: 'human', E: 'bot', S: 'bot', W: 'bot' })
+        )
+      ).toMatchObject({ ok: true });
+    }
+    expect(
+      manager.createRoom(
+        createAs('guest-5', '10.0.0.99'),
+        payload({ N: 'human', E: 'bot', S: 'bot', W: 'bot' })
+      )
+    ).toMatchObject({ ok: false });
   });
 });

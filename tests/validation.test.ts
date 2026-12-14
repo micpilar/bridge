@@ -7,6 +7,7 @@ import {
   playCardSchema,
   playClaimRespondSchema,
   playClaimSchema,
+  playUndoRespondSchema,
   roomConfigureSchema,
   roomCreateSchema,
   roomJoinSchema,
@@ -65,6 +66,8 @@ describe('socket payload validation', () => {
     expect(playClaimSchema.safeParse({ tricks: 14 }).success).toBe(false);
     expect(playClaimRespondSchema.safeParse({ accept: true }).success).toBe(true);
     expect(playClaimRespondSchema.safeParse({ accept: 'yes' }).success).toBe(false);
+    expect(playUndoRespondSchema.safeParse({ accept: false }).success).toBe(true);
+    expect(playUndoRespondSchema.safeParse({ accept: 1 }).success).toBe(false);
     expect(chatSendSchema.safeParse({ text: 'hello', emote: true }).success).toBe(true);
     expect(chatSendSchema.safeParse({}).success).toBe(false);
     expect(chatSendSchema.safeParse({ text: 'x'.repeat(1001) }).success).toBe(false);
