@@ -28,12 +28,15 @@ import { hcp, sideOf } from '../../engine/cards';
 import type { RoomView, SeatConfig } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
+import { localizeError } from '../errors';
 import {
   botLevelLabel,
   callLabel,
   cardKey,
   cn,
   contractLabel,
+  copyText,
+  countLabel,
   isVulnerableFor,
   scoringLabel,
   seatPosition,
@@ -329,10 +332,12 @@ export function GameTable({ room }: { room: RoomView }) {
   const [selectedCall, setSelectedCall] = useState<number | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
   const [claimBusy, setClaimBusy] = useState(false);
+  const [concedeBusy, setConcedeBusy] = useState(false);
   const [claimTricks, setClaimTricks] = useState(0);
   const [trickReveal, setTrickReveal] = useState<{ count: number; winner: Seat; phase: 'hold' | 'collect' } | null>(null);
   const lastTrickCount = useRef(0);
   const playLock = useRef(false);
+  const bidLock = useRef(false);
 
   const storePlayers = useApp((state) => state.players);
   const profile = useApp((state) => state.profile);
@@ -406,6 +411,9 @@ export function GameTable({ room }: { room: RoomView }) {
     : play?.currentTrick ?? [];
   const collectPhase = activeReveal?.phase === 'collect';
   const displayIsLast = showLastTrick;
+  const auctionDealKey = board
+    ? `${board.boardNumber}:${board.dealer}:${board.status}:${board.myHand.map(cardKey).join(',')}:${board.auction.length === 0 ? 'fresh' : 'live'}`
+    : '';
 
   const onlinePlayers = storePlayers.filter((player) => player.online && player.id !== profile?.id && player.inRoom !== room.code);
   const readySeats = new Set(room.readySeats ?? []);
@@ -417,7 +425,7 @@ export function GameTable({ room }: { room: RoomView }) {
 
   useEffect(() => {
     setSelectedCall(null);
-  }, [board?.boardNumber, board?.status]);
+  }, [auctionDealKey]);
 
   useEffect(() => {
     playLock.current = false;
@@ -612,28 +620,33 @@ export function GameTable({ room }: { room: RoomView }) {
   };
 
   const chooseCall = async (choice: Call) => {
-    const ok = await call(choice);
-    if (ok) {
-      setHint(null);
-      setSelectedCall(null);
+    if (bidLock.current) return;
+    bidLock.current = true;
+    try {
+      const ok = await call(choice);
+      if (ok) {
+        setHint(null);
+        setSelectedCall(null);
+      }
+    } finally {
+      bidLock.current = false;
     }
   };
 
   const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(room.code);
+    if (await copyText(room.code)) {
       notify(t('Room code copied.', 'Kod stołu skopiowany.'), 'success');
-    } catch {
+    } else {
       notify(room.code);
     }
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/room/${room.code}`);
+    const link = `${window.location.origin}/room/${room.code}`;
+    if (await copyText(link)) {
       notify(t('Invite link copied.', 'Link zaproszenia skopiowany.'), 'success');
-    } catch {
-      notify(`${window.location.origin}/room/${room.code}`);
+    } else {
+      notify(link);
     }
   };
 
@@ -717,7 +730,7 @@ export function GameTable({ room }: { room: RoomView }) {
                     <Eye size={12} />
                     <span className="font-extrabold">{t('Dummy', 'Dziadek')} · {play.dummy}</span>
                     <span className="truncate opacity-65">{room.seats[play.dummy].name}</span>
-                    {play.dummy === viewerSeat && (
+                    {play.dummy === viewerSeat && !spectator && (
                       <span className="rounded bg-[rgba(255,255,255,0.12)] px-1 py-0.5 text-[0.5rem] font-black uppercase tracking-wider">
                         {t('Your hand', 'Twoja ręka')}
                       </span>
@@ -744,7 +757,7 @@ export function GameTable({ room }: { room: RoomView }) {
                   />
                 ) : (
                   <div className="dummy-concealed">
-                    <CardBacks count={dummyHand.length} max={13} small />
+                    <CardBacks count={dummyHand.length || 13} max={13} small />
                   </div>
                 )}
               </div>
@@ -793,7 +806,7 @@ export function GameTable({ room }: { room: RoomView }) {
                       <PlayingCard
                         card={entry.card}
                         className="trick-card"
-                        playable={false}
+                        static
                       />
                     </div>
                   </div>
@@ -879,7 +892,7 @@ export function GameTable({ room }: { room: RoomView }) {
                     <span className="truncate">{handOwnerLabel}</span>
                     {!spectator && board.status !== 'scored' && (
                       <span className="table-hand-count">
-                        {mainHand.length} {t('cards', 'kart')}
+                        {countLabel(mainHand.length, lang, 'card', 'cards', 'karta', 'karty', 'kart')}
                         {board.status === 'auction' ? ` · ${hcp(mainHand)} ${t('HCP', 'PC')}` : ''}
                       </span>
                     )}
@@ -1045,8 +1058,8 @@ export function GameTable({ room }: { room: RoomView }) {
                 <p className="text-[0.82rem] font-extrabold">{t('Claim on the table', 'Roszczenie na stole')}</p>
                 <p className="mt-0.5 text-[0.7rem] muted">
                   {t(
-                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} claims ${pendingClaim.tricks} of ${remaining} remaining tricks. Every other player must accept.`,
-                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} zgłasza ${pendingClaim.tricks} z ${remaining} pozostałych lew. Każdy inny gracz musi je przyjąć.`
+                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} claims ${pendingClaim.tricks} of ${countLabel(remaining, lang, 'remaining trick', 'remaining tricks', 'pozostałej lewy', 'pozostałych lew', 'pozostałych lew')}. Every other player must accept.`,
+                    `${room.seats[pendingClaim.by].name ?? pendingClaim.by} zgłasza ${pendingClaim.tricks} z ${countLabel(remaining, lang, 'remaining trick', 'remaining tricks', 'pozostałej lewy', 'pozostałych lew', 'pozostałych lew')}. Każdy inny gracz musi je przyjąć.`
                   )}
                 </p>
               </div>
@@ -1209,6 +1222,13 @@ export function GameTable({ room }: { room: RoomView }) {
         </div>
       )}
 
+      {hint?.message && (
+        <div role="status" className="panel mt-3 border-[color-mix(in_srgb,var(--gold)_30%,transparent)] p-3 text-[0.76rem] font-semibold muted">
+          <Lightbulb size={14} className="mr-1.5 inline text-[var(--gold)]" />
+          {localizeError(hint.message, lang)}
+        </div>
+      )}
+
       {(board.status === 'play' || board.status === 'scored') && (
         <section className="panel mt-3 p-3 md:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1360,7 +1380,7 @@ export function GameTable({ room }: { room: RoomView }) {
                       void attemptPlay(entry.card, Boolean(isDummy));
                     }}
                   >
-                    <PlayingCard card={entry.card} style={{ '--card-w': '1.9rem' } as CSSProperties} />
+                    <PlayingCard card={entry.card} static style={{ '--card-w': '1.9rem' } as CSSProperties} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[0.72rem] font-extrabold">{index === 0 ? `${t('Best', 'Najlepsza')}: ` : ''}{lang === 'pl' ? entry.explanationPl : entry.explanation}</p>
                       <p className="mt-0.5 text-[0.6rem] faint">{entry.rule} · {Math.round(entry.confidence * 100)}%</p>
@@ -1381,7 +1401,7 @@ export function GameTable({ room }: { room: RoomView }) {
               <p className="section-label">{t('Board result', 'Wynik rozdania')} · {board.boardNumber}</p>
               <h2 className="display-md mt-0.5">{contractLabel(board.result.contract, lang)}</h2>
               <p className="mt-1 text-[0.78rem] muted">
-                {board.result.tricksTaken} {t('tricks', 'lew')} · {board.result.made ? t('contract made', 'kontrakt wygrany') : t('contract defeated', 'kontrakt obłożony')}
+                {countLabel(board.result.tricksTaken, lang, 'trick', 'tricks', 'lewa', 'lewy', 'lew')} · {board.result.made ? t('contract made', 'kontrakt wygrany') : t('contract defeated', 'kontrakt obłożony')}
                 {board.result.passedOut ? ` · ${t('passed out', 'odpasowane')}` : ''}
               </p>
             </div>
@@ -1415,7 +1435,7 @@ export function GameTable({ room }: { room: RoomView }) {
                     </div>
                     <div className="flex flex-wrap gap-0.5">
                       {sortCards(board.allHands![seat]).map((card) => (
-                        <PlayingCard key={cardKey(card)} card={card} style={{ '--card-w': '1.6rem' } as CSSProperties} />
+                        <PlayingCard key={cardKey(card)} card={card} static style={{ '--card-w': '1.6rem' } as CSSProperties} />
                       ))}
                     </div>
                   </div>
@@ -1495,9 +1515,16 @@ export function GameTable({ room }: { room: RoomView }) {
             <button
               type="button"
               className="btn btn-primary"
+              disabled={claimBusy}
               onClick={async () => {
-                await claim(claimTricks);
-                setClaimOpen(false);
+                if (claimBusy) return;
+                setClaimBusy(true);
+                try {
+                  await claim(claimTricks);
+                  setClaimOpen(false);
+                } finally {
+                  setClaimBusy(false);
+                }
               }}
             >
               <Hand size={15} /> {t('Claim', 'Zgłoś')} {claimTricks}
@@ -1507,7 +1534,7 @@ export function GameTable({ room }: { room: RoomView }) {
       >
         <div className="space-y-4">
           <p className="text-[0.82rem] muted">
-            {t(`There are ${remaining} tricks left. How many will your side take?`, `Pozostało ${remaining} lew. Ile weźmie Twoja strona?`)}
+            {t(`There are ${countLabel(remaining, lang, 'trick', 'tricks', 'lewa', 'lewy', 'lew')} left. How many will your side take?`, `Pozostało ${countLabel(remaining, lang, 'trick', 'tricks', 'lewa', 'lewy', 'lew')}. Ile weźmie Twoja strona?`)}
           </p>
           <div className="flex items-center gap-3">
             <input
@@ -1522,7 +1549,7 @@ export function GameTable({ room }: { room: RoomView }) {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[remaining, Math.ceil(remaining / 2), Math.max(0, target - declarerTricks)].filter((value, index, array) => value >= 0 && value <= remaining && array.indexOf(value) === index).map((value) => (
-              <button key={value} type="button" className="chip" onClick={() => setClaimTricks(value)}>{value} {t('tricks', 'lew')}</button>
+              <button key={value} type="button" className="chip" onClick={() => setClaimTricks(value)}>{countLabel(value, lang, 'trick', 'tricks', 'lewa', 'lewy', 'lew')}</button>
             ))}
           </div>
         </div>
@@ -1538,10 +1565,16 @@ export function GameTable({ room }: { room: RoomView }) {
             <button
               type="button"
               className="btn btn-danger"
-              disabled={Boolean(undoRequest)}
+              disabled={Boolean(undoRequest) || concedeBusy}
               onClick={async () => {
-                await concede();
-                setConcedeOpen(false);
+                if (concedeBusy) return;
+                setConcedeBusy(true);
+                try {
+                  await concede();
+                  setConcedeOpen(false);
+                } finally {
+                  setConcedeBusy(false);
+                }
               }}
             >
               <Flag size={15} /> {t('Concede', 'Poddaj')}

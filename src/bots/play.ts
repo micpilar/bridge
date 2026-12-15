@@ -77,7 +77,7 @@ function auctionSuitHint(state: PlayState): Suit | null {
   return null;
 }
 
-function leadScore(state: PlayState, seat: Seat, card: Card, level: BotLevel): number {
+function leadScore(state: PlayState, seat: Seat, card: Card, level: BotLevel, rng: Rng = Math.random): number {
   const trump = trumpSuit(state.contract);
   const hand = state.hands[seat];
   const dummy = state.hands[state.dummy] ?? [];
@@ -118,11 +118,11 @@ function leadScore(state: PlayState, seat: Seat, card: Card, level: BotLevel): n
   if (isBoss(card, seen, hand, trump)) score += 4;
   else score += Math.max(0, 10 - card.rank) * 0.4;
 
-  if (level === 'friendly') score += Math.random() * 2;
+  if (level === 'friendly') score += rng() * 2;
   return score;
 }
 
-function followScore(state: PlayState, seat: Seat, card: Card, level: BotLevel): number {
+function followScore(state: PlayState, seat: Seat, card: Card, level: BotLevel, rng: Rng = Math.random): number {
   const trump = trumpSuit(state.contract);
   const winner = currentWinner(state);
   const hand = state.hands[seat];
@@ -141,12 +141,9 @@ function followScore(state: PlayState, seat: Seat, card: Card, level: BotLevel):
   const ruffs = !follow && trump != null && card.suit === trump;
   let score = 0;
 
-  if (isBoss(card, seen, hand, trump)) score += 6;
-  if (card.rank === 14) score += 4;
-  if (card.rank === 13) score += 2;
-
   if (partnerWinning) {
-    // Do not overtake partner unless it is clearly necessary.
+    // Do not overtake partner with boss/ace bonuses. Keep the trick safe and
+    // conserve high cards for later.
     if (ruffs) score -= 8;
     if (card.rank >= 12 && cardsInTrick < 3) score -= 1;
     score += Math.max(0, 10 - card.rank) * 0.3;
@@ -156,22 +153,32 @@ function followScore(state: PlayState, seat: Seat, card: Card, level: BotLevel):
 
   if (opponentWinning) {
     if (canBeat) {
+      if (isBoss(card, seen, hand, trump)) score += 6;
+      if (card.rank === 14) score += 4;
+      if (card.rank === 13) score += 2;
       score += 10;
       // Win as cheaply as possible, except third hand high.
       score += Math.max(0, 12 - card.rank) * 0.4;
       if (isThird) score += 2;
       if (isLast) score += 3;
       if (card.rank === 14) score -= 1;
+      if (ruffs) {
+        const value = Math.max(1, 13 - state.tricks.length);
+        score += 6 + value * 0.4;
+        score += Math.max(0, 10 - card.rank) * 0.2;
+      }
     } else {
-      score += 100 - card.rank;
-    }
-    if (ruffs) {
-      const value = Math.max(1, 13 - state.tricks.length);
-      score += 6 + value * 0.4;
-      score += Math.max(0, 10 - card.rank) * 0.2;
+      // Losing cards must never outrank a card that can win the trick. Among
+      // them, prefer the cheapest discard; a losing ruff only wastes a trump.
+      score -= 5 + card.rank * 0.2;
+      if (ruffs) score -= 3;
     }
     return score;
   }
+
+  if (isBoss(card, seen, hand, trump)) score += 6;
+  if (card.rank === 14) score += 4;
+  if (card.rank === 13) score += 2;
 
   // Leading into the trick (should not happen for current actor unless leading).
   if (isSecond) {
@@ -181,7 +188,7 @@ function followScore(state: PlayState, seat: Seat, card: Card, level: BotLevel):
   if (isThird) score += card.rank >= 11 ? 4 : 0;
   if (isLast) score += canBeat ? 4 : 100 - card.rank;
   if (!follow && !ruffs) score += 2;
-  if (level === 'friendly') score += Math.random() * 2;
+  if (level === 'friendly') score += rng() * 2;
   return score;
 }
 
@@ -198,13 +205,13 @@ function cardBeats(state: PlayState, card: Card, current: Card): boolean {
   return card.rank > current.rank;
 }
 
-function chooseHeuristic(state: PlayState, seat: Seat, level: BotLevel): Card {
+function chooseHeuristic(state: PlayState, seat: Seat, level: BotLevel, rng: Rng = Math.random): Card {
   const cards = legalCards(state, seat);
   if (cards.length === 1) return cards[0]!;
   const leader = state.currentTrick.length === 0;
   const scored = cards.map((card) => ({
     card,
-    score: leader ? leadScore(state, seat, card, level) : followScore(state, seat, card, level)
+    score: leader ? leadScore(state, seat, card, level, rng) : followScore(state, seat, card, level, rng)
   }));
   scored.sort((a, b) => b.score - a.score || a.card.rank - b.card.rank);
   return scored[0]!.card;
@@ -260,7 +267,7 @@ function playout(state: PlayState, startSeat: Seat, samples: number, rng: Rng): 
   let guard = 0;
   while (current.status === 'playing' && guard < 60) {
     const seat = current.currentPlayer;
-    const card = chooseHeuristic(current, seat, 'club');
+    const card = chooseHeuristic(current, seat, 'club', rng);
     current = applyCard(current, seat, card);
     guard++;
   }
@@ -292,12 +299,12 @@ function applyCard(state: PlayState, seat: Seat, card: Card): PlayState {
 function chooseExpert(state: PlayState, seat: Seat, rng: Rng): Card {
   const legal = legalCards(state, seat);
   if (legal.length === 1) return legal[0]!;
-  if (state.tricks.length < 3) return chooseHeuristic(state, seat, 'expert');
+  if (state.tricks.length < 3) return chooseHeuristic(state, seat, 'expert', rng);
   const samples = 24;
   const worlds: Array<Record<Seat, Card[]>> = [];
   for (let i = 0; i < samples; i++) {
     const hands = sampleHiddenHands(state, seat, rng);
-    if (!hands) return chooseHeuristic(state, seat, 'expert');
+    if (!hands) return chooseHeuristic(state, seat, 'expert', rng);
     worlds.push(hands);
   }
   let best = legal[0]!;
@@ -326,14 +333,15 @@ function chooseExpert(state: PlayState, seat: Seat, rng: Rng): Card {
 export function rankLegalCards(
   state: PlayState,
   seat: Seat,
-  level: BotLevel = 'club'
+  level: BotLevel = 'club',
+  rng: Rng = Math.random
 ): Array<{ card: Card; score: number }> {
   const cards = legalCards(state, seat);
   const leader = state.currentTrick.length === 0;
   return cards
     .map((card) => ({
       card,
-      score: leader ? leadScore(state, seat, card, level) : followScore(state, seat, card, level)
+      score: leader ? leadScore(state, seat, card, level, rng) : followScore(state, seat, card, level, rng)
     }))
     .sort((a, b) => b.score - a.score || a.card.rank - b.card.rank);
 }
@@ -352,7 +360,7 @@ export function chooseCard(state: PlayState, seat: Seat, options: BotPlayOptions
   if (legal.length === 0) throw new Error('No legal cards');
   if (legal.length === 1) return legal[0]!;
   if (level === 'friendly') {
-    const heuristic = chooseHeuristic(state, seat, 'friendly');
+    const heuristic = chooseHeuristic(state, seat, 'friendly', rng);
     if (rng() < 0.2) {
       const alternatives = legal.filter((card) => !(card.suit === heuristic.suit && card.rank === heuristic.rank));
       return alternatives[Math.floor(rng() * alternatives.length)] ?? heuristic;
@@ -362,7 +370,7 @@ export function chooseCard(state: PlayState, seat: Seat, options: BotPlayOptions
   if (level === 'expert' && state.tricks.length >= 3 && tricksRemaining(state) >= 2) {
     return chooseExpert(state, seat, rng);
   }
-  return chooseHeuristic(state, seat, level);
+  return chooseHeuristic(state, seat, level, rng);
 }
 
 export function cardLabel(card: Card): string {

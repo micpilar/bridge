@@ -126,6 +126,10 @@ function after1C1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     if (s.H >= 6) return [B(4, 'H', 5, '1C-1H-3C-4H', '4♥ — six hearts, to play.', '4♥ — sześć kierów, kontrakt.')];
     return [B(3, 'NT', 8, '1C-1H-3C-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
+  if (key === '1C-1H-3H') {
+    // Opener's 3♥ is a forcing 15–17 raise; the 11+ HCP hand must not pass.
+    return [B(4, 'H', 5, '1C-1H-3H-4H', '4♥ — accept the forcing raise, to play.', '4♥ — przyjęcie forsującego podniesienia, kontrakt.')];
+  }
   return [P(20)];
 }
 
@@ -276,6 +280,7 @@ function after1H1NT(analysis: Analysis): BidSuggestion[] {
     return [B(3, 'NT', 8, '1H-1NT-3m-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
   }
   if (last === '2S') return H >= 10 ? [B(3, 'NT', 8, '1H-1NT-2S-3NT', '3NT — to play opposite the reverse.', '3BA — kontrakt naprzeciw rewersu.')] : [P(8)];
+  if (last === '2H') return [P(5)];
   if (last === '2C' || last === '2D') {
     const suit = last[1] as Suit;
     if (s[suit] >= 4) return [B(3, suit, 8, '1H-1NT-2m-3m', `3${SUIT_SYMBOLS[suit]} — support for partner’s minor, invitational.`, `3${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, inwit.`)];
@@ -300,7 +305,8 @@ function after1S1NT(analysis: Analysis): BidSuggestion[] {
     return [B(3, 'NT', 8, '1S-1NT-3m-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
   }
   if (last === '2H') return H >= 10 ? [B(3, 'NT', 8, '1S-1NT-2H-3NT', '3NT — to play opposite the reverse.', '3BA — kontrakt naprzeciw rewersu.')] : [P(8)];
-  if (last === '2C' || last === '2D' || last === '2S') {
+  if (last === '2S') return [P(5)];
+  if (last === '2C' || last === '2D') {
     const suit = last[1] as Suit;
     if (suit !== 'S' && s[suit] >= 4) return [B(3, suit, 8, '1S-1NT-2m-3m', `3${SUIT_SYMBOLS[suit]} — support for partner’s minor, invitational.`, `3${SUIT_SYMBOLS[suit]} — fit w kolorze partnera, inwit.`)];
     return H >= 10 ? [B(2, 'NT', 8, '1S-1NT-2m-2NT', '2NT — 10 HCP, invitational.', '2BA — 10 PC, inwit.')] : [P(8)];
@@ -371,6 +377,15 @@ function after1D1H(analysis: Analysis): BidSuggestion[] {
     if (H >= 11) return [B(2, 'NT', 8, '1D-1H-2C-2NT', '2NT — 11–12 HCP, invitational.', '2BA — 11–12 PC, inwit.')];
     return [P(8)];
   }
+  if (key === '1D-1H-3H') {
+    if (suitFit(analysis.hand, 'H', 3)) return [B(4, 'H', 5, '1D-1H-3H-4H', '4♥ — accept the forcing heart raise, to play.', '4♥ — przyjęcie forsującego podniesienia kierowego, kontrakt.')];
+    return [B(3, 'NT', 8, '1D-1H-3H-3NT', '3NT — no heart fit, to play.', '3BA — brak fitu kierowego, kontrakt.')];
+  }
+  if (key === '1D-1H-3C') {
+    if (s.C >= 3) return [B(4, 'C', 5, '1D-1H-3C-4C', '4♣ — club fit opposite the forcing 5–5, to play.', '4♣ — fit treflowy naprzeciw forsującego 5–5, kontrakt.')];
+    if (s.D >= 3) return [B(4, 'D', 8, '1D-1H-3C-4D', '4♦ — diamond preference opposite the forcing 5–5.', '4♦ — preferencja karowa naprzeciw forsującego 5–5.')];
+    return [B(3, 'NT', 8, '1D-1H-3C-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
+  }
   return [P(20)];
 }
 
@@ -401,10 +416,28 @@ function after1D1S(analysis: Analysis): BidSuggestion[] {
     if (s.S >= 6) return [B(3, 'S', 5, '1D-1S-3D-3S', '3♠ — six spades, forcing.', '3♠ — sześć pików, forsuje.')];
     return [B(3, 'NT', 8, '1D-1S-3D-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
+  if (key === '1D-1S-3S') {
+    if (suitFit(analysis.hand, 'S', 3)) return [B(4, 'S', 5, '1D-1S-3S-4S', '4♠ — accept the forcing spade raise, to play.', '4♠ — przyjęcie forsującego podniesienia pikowego, kontrakt.')];
+    return [B(3, 'NT', 8, '1D-1S-3S-3NT', '3NT — no spade fit, to play.', '3BA — brak fitu pikowego, kontrakt.')];
+  }
+  if (key === '1D-1S-3C') {
+    if (s.C >= 3) return [B(4, 'C', 5, '1D-1S-3C-4C', '4♣ — club fit opposite the forcing 5–5, to play.', '4♣ — fit treflowy naprzeciw forsującego 5–5, kontrakt.')];
+    if (s.D >= 3) return [B(4, 'D', 8, '1D-1S-3C-4D', '4♦ — diamond preference opposite the forcing 5–5.', '4♦ — preferencja karowa naprzeciw forsującego 5–5.')];
+    return [B(3, 'NT', 8, '1D-1S-3C-3NT', '3NT — no minor fit, to play.', '3BA — brak fitu młodszego, kontrakt.')];
+  }
   return [P(20)];
 }
 
 function afterMajorRaise(analysis: Analysis, strain: 'H' | 'S'): BidSuggestion[] {
+  const last = analysis.ourBids[analysis.ourBids.length - 1];
+  const level = last?.call.strain === strain ? last.call.level : 2;
+  if (level >= 4) return [P(5)];
+  if (level === 3) {
+    // Opener already made the limit/forcing raise; repeating 3M would be illegal.
+    return h(analysis) >= 11
+      ? [B(4, strain, 5, 'major-raise-game', `4${strain} — accept the game try, to play.`, `4${strain} — przyjęcie próby końcówki, kontrakt.`)]
+      : [P(5)];
+  }
   if (h(analysis) >= 13) return [B(4, strain, 5, 'major-raise-game', `4${strain} — 13+ HCP with a fit, to play.`, `4${strain} — od 13 PC z fitem, kontrakt.`)];
   if (h(analysis) >= 10) return [B(3, strain, 8, 'major-raise-invite', `3${strain} — 10–12 HCP with a fit, invitational.`, `3${strain} — 10–12 PC z fitem, inwit.`)];
   return [P(5)];
@@ -451,6 +484,10 @@ function after1H1S(analysis: Analysis): BidSuggestion[] {
     if (s.S >= 5) return [B(3, 'S', 8, '1H-1S-3H-3S', '3♠ — five spades, forcing.', '3♠ — pięć pików, forsuje.')];
     return [B(4, 'H', 8, '1H-1S-3H-4H', '4♥ — to play.', '4♥ — kontrakt.')];
   }
+  if (key === '1H-1S-3S') {
+    if (suitFit(analysis.hand, 'S', 3)) return [B(4, 'S', 5, '1H-1S-3S-4S', '4♠ — accept the forcing spade raise, to play.', '4♠ — przyjęcie forsującego podniesienia pikowego, kontrakt.')];
+    return [B(3, 'NT', 8, '1H-1S-3S-3NT', '3NT — no spade fit, to play.', '3BA — brak fitu pikowego, kontrakt.')];
+  }
   return [P(20)];
 }
 
@@ -491,6 +528,11 @@ function after1H2C(analysis: Analysis): BidSuggestion[] {
     if (s.H >= 3) return [B(4, 'H', 5, '1H-2C-3H-4H', '4♥ — to play.', '4♥ — kontrakt.')];
     return [B(3, 'NT', 8, '1H-2C-3H-3NT', '3NT — to play.', '3BA — kontrakt.')];
   }
+  if (key === '1H-2C-3S') {
+    if (s.S >= 3) return [B(4, 'S', 5, '1H-2C-3S-4S', '4♠ — spade fit opposite the forcing reverse, to play.', '4♠ — fit pikowy naprzeciw forsującego rewersu, kontrakt.')];
+    if (s.H >= 3) return [B(4, 'H', 8, '1H-2C-3S-4H', '4♥ — heart fit, to play.', '4♥ — fit kierowy, kontrakt.')];
+    return [B(3, 'NT', 8, '1H-2C-3S-3NT', '3NT — no fit, to play.', '3BA — brak fitu, kontrakt.')];
+  }
   return [P(20)];
 }
 
@@ -524,6 +566,23 @@ function after1H2D(analysis: Analysis): BidSuggestion[] {
   if (key === '1H-2D-3H') {
     if (s.H >= 3) return [B(4, 'H', 5, '1H-2D-3H-4H', '4♥ — to play.', '4♥ — kontrakt.')];
     return [B(3, 'NT', 8, '1H-2D-3H-3NT', '3NT — to play.', '3BA — kontrakt.')];
+  }
+  return [P(20)];
+}
+
+function afterGameJumpRaise(analysis: Analysis, strain: 'H' | 'S'): BidSuggestion[] {
+  const key = analysis.ourBids.map((item) => callKey(item.call)).join('-');
+  const last = key.split('-').pop();
+  const M = strain;
+  if (last === `4${M}` || last === '3NT') return [P(5)];
+  if (last === `3${M}`) {
+    return [B(4, M, 5, `1x-2${M}-3${M}-4${M}`, `4${M} — accepting the forcing raise, to play.`, `4${M} — przyjęcie forsującego podniesienia, kontrakt.`)];
+  }
+  if (last === '2NT') {
+    if (analysis.features.shape[M] >= 6) {
+      return [B(4, M, 5, `1x-2${M}-2NT-4${M}`, `4${M} — six-card suit opposite the balanced rebid, to play.`, `4${M} — sześciokartowy kolor naprzeciw zrównoważonego rebidu, kontrakt.`)];
+    }
+    return [B(3, 'NT', 5, `1x-2${M}-2NT-3NT`, '3NT — balanced opposite the 2NT rebid, to play.', '3BA — zrównoważony naprzeciw rebidu 2BA, kontrakt.')];
   }
   return [P(20)];
 }
@@ -614,9 +673,13 @@ function after1NT2D(analysis: Analysis): BidSuggestion[] {
   if (final === '2H') {
     if (s.H === 5 && s.S === 4) return [B(2, 'S', 5, 'transfer-hearts-2S', '2♠ — five hearts and four spades, forcing.', '2♠ — pięć kierów i cztery piki, forsuje.')];
     if (s.H >= 6 && H >= 9) return [B(4, 'H', 5, 'transfer-hearts-4H', '4♥ — six hearts, 9+ HCP, to play.', '4♥ — sześć kierów, od 9 PC, kontrakt.')];
-    if (s.H >= 6) return [B(3, 'H', 8, 'transfer-hearts-3H', '3♥ — six hearts, 7–8 HCP, invitational.', '3♥ — sześć kierów, 7–8 PC, inwit.')];
+    if (s.H >= 6 && H >= 7) return [B(3, 'H', 8, 'transfer-hearts-3H', '3♥ — six hearts, 7–8 HCP, invitational.', '3♥ — sześć kierów, 7–8 PC, inwit.')];
+    // A six-card suit with fewer than 7 HCP is a sign-off, not an invite.
+    if (s.H >= 6) return [make(pass(), 5, 'transfer-hearts-pass', 'Pass — six hearts but too weak to invite.', 'Pas — sześć kierów, ale zbyt słabo na inwit.', false, 0.86)];
+    if (s.H === 5 && H >= 10) return [B(3, 'NT', 5, 'transfer-hearts-3NT', '3NT — five hearts and 10+ HCP, no fit, to play.', '3BA — pięć kierów i od 10 PC, bez fitu, kontrakt.')];
     if (s.C >= 4) return [B(3, 'C', 8, 'transfer-hearts-3C', '3♣ — five hearts and four clubs, forcing.', '3♣ — pięć kierów i cztery trefle, forsuje.')];
     if (s.D >= 4) return [B(3, 'D', 8, 'transfer-hearts-3D', '3♦ — five hearts and four diamonds, forcing.', '3♦ — pięć kierów i cztery kara, forsuje.')];
+    if (H < 7) return [make(pass(), 5, 'transfer-hearts-pass-weak', 'Pass — fewer than 7 HCP; the transfer is the contract.', 'Pas — mniej niż 7 PC; teksas jest kontraktem.', false, 0.8)];
     return [B(2, 'NT', 8, 'transfer-hearts-2NT', '2NT — five hearts, 8–9 HCP, invitational.', '2BA — pięć kierów, 8–9 PC, inwit.')];
   }
   return [P(20)];
@@ -630,9 +693,13 @@ function after1NT2H(analysis: Analysis): BidSuggestion[] {
   if (final === '2S') {
     if (s.S === 5 && s.H === 4) return [B(3, 'H', 5, 'transfer-spades-3H', '3♥ — five spades and four hearts, forcing.', '3♥ — pięć pików i cztery kiery, forsuje.')];
     if (s.S >= 6 && H >= 9) return [B(4, 'S', 5, 'transfer-spades-4S', '4♠ — six spades, 9+ HCP, to play.', '4♠ — sześć pików, od 9 PC, kontrakt.')];
-    if (s.S >= 6) return [B(3, 'S', 8, 'transfer-spades-3S', '3♠ — six spades, 7–8 HCP, invitational.', '3♠ — sześć pików, 7–8 PC, inwit.')];
+    if (s.S >= 6 && H >= 7) return [B(3, 'S', 8, 'transfer-spades-3S', '3♠ — six spades, 7–8 HCP, invitational.', '3♠ — sześć pików, 7–8 PC, inwit.')];
+    // A six-card suit with fewer than 7 HCP is a sign-off, not an invite.
+    if (s.S >= 6) return [make(pass(), 5, 'transfer-spades-pass', 'Pass — six spades but too weak to invite.', 'Pas — sześć pików, ale zbyt słabo na inwit.', false, 0.86)];
+    if (s.S === 5 && H >= 10) return [B(3, 'NT', 5, 'transfer-spades-3NT', '3NT — five spades and 10+ HCP, no fit, to play.', '3BA — pięć pików i od 10 PC, bez fitu, kontrakt.')];
     if (s.C >= 4) return [B(3, 'C', 8, 'transfer-spades-3C', '3♣ — five spades and four clubs, forcing.', '3♣ — pięć pików i cztery trefle, forsuje.')];
     if (s.D >= 4) return [B(3, 'D', 8, 'transfer-spades-3D', '3♦ — five spades and four diamonds, forcing.', '3♦ — pięć pików i cztery kara, forsuje.')];
+    if (H < 7) return [make(pass(), 5, 'transfer-spades-pass-weak', 'Pass — fewer than 7 HCP; the transfer is the contract.', 'Pas — mniej niż 7 PC; teksas jest kontraktem.', false, 0.8)];
     return [B(2, 'NT', 8, 'transfer-spades-2NT', '2NT — five spades, 8–9 HCP, invitational.', '2BA — pięć pików, 8–9 PC, inwit.')];
   }
   return [P(20)];
@@ -762,12 +829,16 @@ export function responderRebid(ctx: BidContext, analysis: Analysis): BidSuggesti
   if (opening === '1D' && response === '2NT') return after1D2NT(analysis);
   if (opening === '1H' && response === '1S') return after1H1S(analysis);
   if (opening === '1H' && response === '1NT') return after1H1NT(analysis);
-  if (opening === '1H' && (response === '2C' || response === '2D')) return after1H2C(analysis);
+  if (opening === '1H' && response === '2C') return after1H2C(analysis);
+  if (opening === '1H' && response === '2D') return after1H2D(analysis);
   if (opening === '1H' && response === '2S') return after1H2S(analysis);
   if (opening === '1H' && (response === '2H' || response === '3H' || response === '4H')) return afterMajorRaise(analysis, 'H');
   if (opening === '1S' && response === '1NT') return after1S1NT(analysis);
   if (opening === '1S' && (response === '2C' || response === '2D')) return after1S2C(analysis);
   if (opening === '1S' && response === '2H') return after1S2H(analysis);
+  if ((opening === '1C' || opening === '1D') && (response === '2H' || response === '2S')) {
+    return afterGameJumpRaise(analysis, response === '2H' ? 'H' : 'S');
+  }
   if (opening === '1S' && (response === '2S' || response === '3S' || response === '4S')) return afterMajorRaise(analysis, 'S');
   if (opening === '1NT' && response === '2C') return after1NT2C(analysis);
   if (opening === '1NT' && response === '2D') return after1NT2D(analysis);

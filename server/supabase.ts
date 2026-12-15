@@ -66,13 +66,19 @@ export async function verifySupabaseToken(token: string): Promise<{ id: string; 
   try {
     const { data, error } = await auth.auth.getUser(token);
     if (error || !data.user) return null;
+    const metadata = data.user.user_metadata ?? {};
+    const rawName =
+      typeof metadata.display_name === 'string'
+        ? metadata.display_name
+        : typeof metadata.full_name === 'string'
+          ? metadata.full_name
+          : typeof data.user.email === 'string'
+            ? data.user.email.split('@')[0]
+            : undefined;
     return {
       id: data.user.id,
-      email: data.user.email,
-      displayName:
-        (data.user.user_metadata?.display_name as string | undefined) ??
-        (data.user.user_metadata?.full_name as string | undefined) ??
-        data.user.email?.split('@')[0]
+      email: typeof data.user.email === 'string' ? data.user.email : undefined,
+      displayName: rawName
     };
   } catch {
     return null;
@@ -219,7 +225,12 @@ export async function updateProfile(
 
 export async function leaderboard(period: 'all' | '30d' = 'all'): Promise<LeaderboardEntry[]> {
   if (!admin) return [];
-  let query = admin.from('profiles').select('*').order('rating', { ascending: false }).limit(100);
+  let query = admin
+    .from('profiles')
+    .select('*')
+    .gt('games_rated', 0)
+    .order('rating', { ascending: false })
+    .limit(100);
   if (period === '30d') {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const { data: games } = await admin
@@ -230,18 +241,30 @@ export async function leaderboard(period: 'all' | '30d' = 'all'): Promise<Leader
       .limit(10_000);
     const ids = [...new Set((games ?? []).flatMap((row) => (row.player_ids as string[]) ?? []))];
     if (ids.length === 0) return [];
-    query = admin.from('profiles').select('*').in('id', ids).order('rating', { ascending: false }).limit(100);
+    query = admin
+      .from('profiles')
+      .select('*')
+      .gt('games_rated', 0)
+      .in('id', ids)
+      .order('rating', { ascending: false })
+      .limit(100);
   }
   const { data } = await query;
+  let previousRating: number | null = null;
+  let currentRank = 0;
   return (data ?? []).map((row, index) => {
     const profile = rowToProfile(row as ProfileRow);
+    if (profile.rating !== previousRating) {
+      currentRank = index + 1;
+      previousRating = profile.rating;
+    }
     return {
       id: profile.id,
       username: profile.username,
       displayName: profile.displayName,
       rating: profile.rating,
       gamesRated: profile.gamesRated,
-      rank: index + 1
+      rank: currentRank
     };
   });
 }
@@ -261,7 +284,11 @@ export async function leaderboardRank(period: 'all' | '30d', rating: number): Pr
     ids = [...new Set((games ?? []).flatMap((row) => (row.player_ids as string[]) ?? []))];
     if (ids.length === 0) return 0;
   }
-  let query = admin.from('profiles').select('id', { count: 'exact', head: true }).gt('rating', rating);
+  let query = admin
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .gt('games_rated', 0)
+    .gt('rating', rating);
   if (ids) query = query.in('id', ids);
   const { count } = await query;
   return (count ?? 0) + 1;
@@ -301,25 +328,37 @@ function isMissingRatedGameRpc(error: { code?: string; message?: string }): bool
 }
 
 /**
- * Apply Elo without a transaction. The before values stored on each update
- * make retries safe: an update that is already present is skipped, while a
- * partial previous attempt resumes from the remaining players.
+ * Apply Elo without a transaction. `applied` is the per-match, in-process
+ * marker: it is match-unique, so another rated game finishing concurrently
+ * cannot make this match look already applied. Unapplied players are written
+ * conditionally from the profile as it is now; a partial retry resumes.
  */
-export async function applyEloUpdates(updates: EloUpdate[]): Promise<void> {
+export async function applyEloUpdates(
+  updates: EloUpdate[],
+  applied: Set<string> = new Set(),
+  detectAlreadyApplied = false
+): Promise<void> {
   if (!admin) return;
   for (const update of updates) {
     const previous = eloQueues.get(update.id) ?? Promise.resolve();
     const task = previous.then(async () => {
+      if (applied.has(update.id)) return;
       const profile = await getProfile(update.id);
       if (!profile) throw new Error(`Missing profile ${update.id}`);
-      const beforeRating = update.beforeRating ?? profile.rating;
-      const beforeGames = update.beforeGamesRated ?? profile.gamesRated;
+      if (detectAlreadyApplied) {
+        const plannedBefore = update.beforeRating ?? profile.rating;
+        const plannedGames = update.beforeGamesRated ?? profile.gamesRated;
+        const plannedAfter = Math.max(100, plannedBefore + update.delta);
+        const plannedAfterGames = plannedGames + (update.rated ? 1 : 0);
+        if (profile.rating === plannedAfter && profile.gamesRated === plannedAfterGames) {
+          applied.add(update.id);
+          return;
+        }
+      }
+      const beforeRating = profile.rating;
+      const beforeGames = profile.gamesRated;
       const afterRating = Math.max(100, beforeRating + update.delta);
       const afterGames = beforeGames + (update.rated ? 1 : 0);
-      if (profile.rating === afterRating && profile.gamesRated === afterGames) return;
-      if (profile.rating !== beforeRating || profile.gamesRated !== beforeGames) {
-        throw new Error(`Profile ${update.id} changed before its rating update`);
-      }
       const { data, error } = await admin!
         .from('profiles')
         .update({
@@ -334,12 +373,21 @@ export async function applyEloUpdates(updates: EloUpdate[]): Promise<void> {
       if (error) throw new Error(error.message);
       if (!data || data.length === 0) {
         const latest = await getProfile(update.id);
-        if (latest && latest.rating === afterRating && latest.gamesRated === afterGames) return;
+        if (latest && latest.rating === afterRating && latest.gamesRated === afterGames) {
+          applied.add(update.id);
+          return;
+        }
         throw new Error(`Could not apply the rating update for ${update.id}`);
       }
+      applied.add(update.id);
     });
-    eloQueues.set(update.id, task.catch(() => {}));
-    await task;
+    const queued = task.catch(() => {});
+    eloQueues.set(update.id, queued);
+    try {
+      await task;
+    } finally {
+      if (eloQueues.get(update.id) === queued) eloQueues.delete(update.id);
+    }
   }
 }
 
@@ -356,8 +404,11 @@ export async function applyRatedGame(input: {
   playerIds: string[];
   deltas: Record<string, number>;
   updates: EloUpdate[];
+  /** Per-match applied-player marker, shared with finalization retries. */
+  applied?: Set<string>;
 }): Promise<boolean> {
   if (!admin) return false;
+  let detectAlreadyApplied = false;
   if (!ratedGameRpcMissing) {
     const { error } = await admin.rpc('apply_rated_game', {
       p_game_id: input.gameId,
@@ -377,12 +428,13 @@ export async function applyRatedGame(input: {
         );
       }
     } else {
-      // A timeout may leave the RPC committed. The fallback detects already
-      // applied ratings by their before values, so it is still safe here.
+      // A timeout may leave the RPC committed. Detection is only used on this
+      // path; normal fallback retries use the match-unique applied marker.
+      detectAlreadyApplied = true;
       console.error('[ratings] apply_rated_game failed; using fallback', error.message);
     }
   }
-  await applyEloUpdates(input.updates);
+  await applyEloUpdates(input.updates, input.applied, detectAlreadyApplied);
   await recordGameHistory(input.gameId, input.mode, input.scores, input.winner, input.playerIds, input.deltas);
   return false;
 }
@@ -396,7 +448,7 @@ export async function recordGameHistory(
   ratingDeltas: Record<string, number>
 ): Promise<void> {
   if (!admin) return;
-  await admin.from('games').upsert(
+  const { error } = await admin.from('games').upsert(
     {
       id: gameId,
       mode,
@@ -408,6 +460,7 @@ export async function recordGameHistory(
     },
     { onConflict: 'id' }
   );
+  if (error) throw new Error(`Could not record the game history: ${error.message}`);
 }
 
 export async function gameHistory(userId: string): Promise<GameHistoryEntry[]> {
@@ -443,12 +496,24 @@ export async function earnedAchievements(userId: string): Promise<Achievement[]>
 export async function awardAchievements(userId: string, codes: string[]): Promise<string[]> {
   if (!admin) return [];
   const newly: string[] = [];
-  const { data } = await admin.from('user_achievements').select('code').eq('user_id', userId);
+  const { data, error: selectError } = await admin
+    .from('user_achievements')
+    .select('code')
+    .eq('user_id', userId);
+  if (selectError) throw new Error(`Could not read achievements: ${selectError.message}`);
   const owned = new Set((data ?? []).map((row) => row.code as string));
   for (const code of codes) {
     if (owned.has(code)) continue;
     const { error } = await admin.from('user_achievements').insert({ user_id: userId, code });
-    if (!error) newly.push(code);
+    if (!error) {
+      newly.push(code);
+      owned.add(code);
+      continue;
+    }
+    // Another finalizer may have inserted the same badge concurrently.
+    if (error.code !== '23505') {
+      throw new Error(`Could not award achievement ${code}: ${error.message}`);
+    }
   }
   return newly;
 }

@@ -106,6 +106,9 @@ function after1C1NT(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [B(3, 'NT', 10, '1C-1NT-3NT', '3NT — 18–22 balanced, to play.', '3BA — 18–22 PC, zrównoważony, kontrakt.')];
   }
   if (s.C >= 5) return [B(2, 'C', 5, '1C-1NT-2C', '2♣ — at least five clubs, 12–17; not forcing.', '2♣ — co najmniej pięć trefli, 12–17; nieforsująca.')];
+  if (H >= 15 && H <= 17 && analysis.features.balanced) {
+    return [B(2, 'NT', 5, '1C-1NT-2NT-15-17', '2NT — 15–17 balanced, invitational to 3NT.', '2BA — 15–17 PC, zrównoważony, inwit do 3BA.')];
+  }
   return [passSuggestion(5)];
 }
 
@@ -122,6 +125,9 @@ function after1C2C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.D >= 5) return [B(2, 'D', 8, '1C-2C-2D-weak', '2♦ — 12–17 HCP with five diamonds.', '2♦ — 12–17 PC z pięcioma karami.')];
   if (s.H >= 4) return [B(2, 'H', 8, '1C-2C-2H-weak', '2♥ — 12–17 HCP with four hearts.', '2♥ — 12–17 PC z czterema kierami.')];
   if (s.S >= 4) return [B(2, 'S', 8, '1C-2C-2S-weak', '2♠ — 12–17 HCP with four spades.', '2♠ — 12–17 PC z czterema pikami.')];
+  if (H >= 15 && H <= 17 && analysis.features.balanced) {
+    return [B(3, 'NT', 5, '1C-2C-3NT-15-17', '3NT — 15–17 balanced with club support, to play.', '3BA — 15–17 PC, zrównoważony z fitem treflowym, kontrakt.')];
+  }
   if (analysis.features.balanced) return [B(2, 'NT', 5, '1C-2C-2NT', '2NT — 12–14 balanced with club support, not forcing.', '2BA — 12–14 PC, zrównoważony z fitem treflowym, nieforsująca.')];
   return [B(3, 'C', 5, '1C-2C-3C', '3♣ — 12–14 HCP with a club fit, not forcing.', '3♣ — 12–14 PC z fitem treflowym, nieforsująca.')];
 }
@@ -138,8 +144,32 @@ function after1C2D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (s.D >= 3) return [B(3, 'D', 5, '1C-2D-3D', '3♦ — 12–17 HCP with a diamond fit, not forcing.', '3♦ — 12–17 PC z fitem karowym, nieforsująca.')];
   if (s.H >= 4) return [B(2, 'H', 8, '1C-2D-2H', '2♥ — 12–17 HCP with four hearts.', '2♥ — 12–17 PC z czterema kierami.')];
   if (s.S >= 4) return [B(2, 'S', 8, '1C-2D-2S', '2♠ — 12–17 HCP with four spades.', '2♠ — 12–17 PC z czterema pikami.')];
+  if (H >= 15 && H <= 17 && analysis.features.balanced) {
+    return [B(3, 'NT', 5, '1C-2D-3NT-15-17', '3NT — 15–17 balanced with diamond support, to play.', '3BA — 15–17 PC, zrównoważony z fitem karowym, kontrakt.')];
+  }
   if (analysis.features.balanced) return [B(2, 'NT', 5, '1C-2D-2NT', '2NT — 12–14 balanced, not forcing.', '2BA — 12–14 PC, zrównoważony, nieforsująca.')];
   return [B(3, 'C', 5, '1C-2D-3C', '3♣ — 12–17 HCP with a club suit.', '3♣ — 12–17 PC z kolorem treflowym.')];
+}
+
+function after1M1NT(analysis: Analysis, strain: 'H' | 'S'): BidSuggestion[] {
+  const H = h(analysis);
+  const s = analysis.features.shape;
+  if (s[strain] >= 6) {
+    if (H >= 18) {
+      return [B(4, strain, 5, `1${strain}-1NT-4${strain}`, `4${strain} — 18–22 HCP with six ${strain === 'H' ? 'hearts' : 'spades'}, to play.`, `4${strain} — 18–22 PC z sześcioma ${strain === 'H' ? 'kierami' : 'pikami'}, kontrakt.`)];
+    }
+    if (H >= 15) {
+      return [B(3, strain, 5, `1${strain}-1NT-3${strain}`, `3${strain} — 15–17 HCP with six ${strain === 'H' ? 'hearts' : 'spades'}, invitational.`, `3${strain} — 15–17 PC z sześcioma ${strain === 'H' ? 'kierami' : 'pikami'}, inwit.`)];
+    }
+    return [B(2, strain, 5, `1${strain}-1NT-2${strain}`, `2${strain} — 12–14 HCP with six ${strain === 'H' ? 'hearts' : 'spades'}, sign-off.`, `2${strain} — 12–14 PC z sześcioma ${strain === 'H' ? 'kierami' : 'pikami'}, kontrakt.`)];
+  }
+  if (H >= 18) {
+    return [B(3, 'NT', 5, `1${strain}-1NT-3NT`, `3NT — 18–22 balanced opposite the 1NT response, to play.`, `3BA — 18–22 PC, zrównoważony naprzeciw odpowiedzi 1BA, kontrakt.`)];
+  }
+  if (H >= 15) {
+    return [B(2, 'NT', 5, `1${strain}-1NT-2NT`, '2NT — 15–17 HCP, invitational to 3NT.', '2BA — 15–17 PC, inwit do 3BA.')];
+  }
+  return [passSuggestion(5)];
 }
 
 function afterGameTry(ctx: BidContext, analysis: Analysis, strain: 'H' | 'S'): BidSuggestion[] {
@@ -322,7 +352,8 @@ function after1H2S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
     return [B(H >= 18 ? 4 : 3, 'S', 5, '1H-2S-fit', H >= 18 ? '4♠ — 18–22 HCP with a spade fit, to play.' : '3♠ — 12–17 HCP with a spade fit, forcing.', H >= 18 ? '4♠ — 18–22 PC z fitem pikowym, kontrakt.' : '3♠ — 12–17 PC z fitem pikowym, forsuje.')];
   }
   if (analysis.features.balanced) return [B(3, 'NT', 5, '1H-2S-3NT', '3NT — balanced, no spade fit, to play.', '3BA — zrównoważony, bez fitu pikowego, kontrakt.')];
-  return [B(3, 'H', 5, '1H-2S-3H', '3♥ — six hearts, forcing.', '3♥ — sześć kierów, forsuje.')];
+  if (analysis.features.shape.H >= 6) return [B(3, 'H', 5, '1H-2S-3H', '3♥ — six hearts, forcing.', '3♥ — sześć kierów, forsuje.')];
+  return [B(3, 'H', 5, '1H-2S-3H-five', '3♥ — five hearts, no spade fit, forcing.', '3♥ — pięć kierów, bez fitu pikowego, forsuje.')];
 }
 
 function after1S2C(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
@@ -422,7 +453,7 @@ export function openerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[
     case '1D-2NT': return h(analysis) >= 14 ? [B(3, 'NT', 5, '1D-2NT-3NT', '3NT — 14+ opposite the 11–12 invite.', '3BA — od 14 PC naprzeciw inwitu 11–12.')] : [passSuggestion(5)];
     case '1D-3NT': return [passSuggestion(5)];
     case '1H-1S': return after1H1S(ctx, analysis);
-    case '1H-1NT': return h(analysis) >= 15 ? [B(2, 'NT', 5, '1H-1NT-2NT', '2NT — 15–17 HCP, invitational to 3NT.', '2BA — 15–17 PC, inwit do 3BA.')] : [passSuggestion(5)];
+    case '1H-1NT': return after1M1NT(analysis, 'H');
     case '1H-2C': return after1H2C(ctx, analysis);
     case '1H-2D': return after1H2D(ctx, analysis);
     case '1H-2H': return afterMajorGameTry(ctx, analysis, 'H');
@@ -431,7 +462,7 @@ export function openerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[
     case '1H-3H': return h(analysis) >= 14 ? [B(4, 'H', 5, '1H-3H-4H', '4♥ — 14+ HCP with a heart fit, to play.', '4♥ — od 14 PC z fitem kierowym, kontrakt.')] : [passSuggestion(5)];
     case '1H-3NT': return [passSuggestion(5)];
     case '1H-4H': return [passSuggestion(5)];
-    case '1S-1NT': return h(analysis) >= 15 ? [B(2, 'NT', 5, '1S-1NT-2NT', '2NT — 15–17 HCP, invitational to 3NT.', '2BA — 15–17 PC, inwit do 3BA.')] : [passSuggestion(5)];
+    case '1S-1NT': return after1M1NT(analysis, 'S');
     case '1S-2C': return after1S2C(ctx, analysis);
     case '1S-2D': return after1S2D(ctx, analysis);
     case '1S-2H': return after1S2H(ctx, analysis);
@@ -529,14 +560,42 @@ export function openerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[
 }
 
 function naturalOpenerRebid(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
+  const H = h(analysis);
   const s = analysis.features.shape;
   const last = analysis.ourBids[analysis.ourBids.length - 1];
-  if (last && last.call.strain !== 'NT') {
+  const thirdTurn = analysis.ourBids.length >= 4;
+  if (last && last.seat === analysis.partner && last.call.strain !== 'NT') {
     const suit = last.call.strain;
     if (suitFit(analysis.hand, suit, 3)) {
-      return [B(4, suit, 20, 'natural-fit', `4${suit} — support for partner’s suit, to play.`, `4${suit} — fit w kolorze partnera, kontrakt.`)];
+      if (!thirdTurn) {
+        return [B(4, suit, 20, 'natural-fit', `4${suit} — support for partner’s suit, to play.`, `4${suit} — fit w kolorze partnera, kontrakt.`)];
+      }
+      if (last.call.level >= 4) return [passSuggestion(20)];
+      if (last.call.level >= 3) {
+        return H >= 14
+          ? [B(4, suit, 20, 'natural-fit-accept', `4${suit} — accept partner’s game try, to play.`, `4${suit} — przyjęcie próby końcówki partnera, kontrakt.`)]
+          : [passSuggestion(20)];
+      }
+      if (H >= 18) {
+        return [B(4, suit, 20, 'natural-fit-game', `4${suit} — 18+ HCP with a fit, to play.`, `4${suit} — od 18 PC z fitem, kontrakt.`)];
+      }
+      if (H >= 15) {
+        return [B(3, suit, 20, 'natural-fit-invite', `3${suit} — 15–17 HCP with a fit, invitational.`, `3${suit} — 15–17 PC z fitem, inwit.`)];
+      }
+      return [passSuggestion(20)];
     }
   }
-  if (analysis.features.balanced) return [B(3, 'NT', 20, 'natural-3NT', '3NT — balanced, to play.', '3BA — zrównoważony, kontrakt.')];
+  if (last && last.seat === analysis.partner && last.call.strain === 'NT') {
+    if (last.call.level >= 3) return [passSuggestion(20)];
+    return H >= 14
+      ? [B(3, 'NT', 20, 'natural-3NT-accept', '3NT — accept partner’s 2NT invitation.', '3BA — przyjęcie inwitu 2BA partnera.')]
+      : [passSuggestion(20)];
+  }
+  if (analysis.features.balanced) {
+    if (!thirdTurn) return [B(3, 'NT', 20, 'natural-3NT', '3NT — balanced, to play.', '3BA — zrównoważony, kontrakt.')];
+    return H >= 15
+      ? [B(3, 'NT', 20, 'natural-3NT', '3NT — balanced, to play.', '3BA — zrównoważony, kontrakt.')]
+      : [passSuggestion(20)];
+  }
   return [passSuggestion(50)];
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Check,
   Copy,
@@ -21,7 +22,7 @@ import { useApp } from '../store';
 import { useLang } from '../i18n';
 import { Avatar } from './Avatar';
 import { ChatPanel } from './ChatPanel';
-import { cn, botLevelLabel, makeShareLink, scoringLabel, viewerIsHost } from '../lib';
+import { cn, botLevelLabel, copyText, makeShareLink, scoringLabel, viewerIsHost } from '../lib';
 
 function SeatBubble({
   seat,
@@ -150,6 +151,7 @@ function SeatEditor({
 }
 
 export function LobbyRoom({ room }: { room: RoomView }) {
+  const navigate = useNavigate();
   const takeSeat = useApp((state) => state.takeSeat);
   const configureSeat = useApp((state) => state.configureSeat);
   const startRoom = useApp((state) => state.startRoom);
@@ -170,11 +172,18 @@ export function LobbyRoom({ room }: { room: RoomView }) {
 
   const copyLink = async () => {
     const link = makeShareLink(room.code);
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       notify(t('Invite link copied.', 'Link zaproszenia skopiowany.'), 'success');
-    } catch {
+    } else {
       notify(link);
+    }
+  };
+
+  const copyCode = async () => {
+    if (await copyText(room.code)) {
+      notify(t('Room code copied.', 'Kod stołu skopiowany.'), 'success');
+    } else {
+      notify(room.code);
     }
   };
 
@@ -183,10 +192,12 @@ export function LobbyRoom({ room }: { room: RoomView }) {
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Bridge', text: t(`Join my table ${room.code}`, `Dołącz do mojego stołu ${room.code}`), url: link });
-        return;
-      } catch {
-        // Fall through to copy.
+      } catch (error) {
+        // Cancelling the share sheet must not fall through to the clipboard.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        await copyLink();
       }
+      return;
     }
     await copyLink();
   };
@@ -234,10 +245,7 @@ export function LobbyRoom({ room }: { room: RoomView }) {
                 <button
                   type="button"
                   className="room-code mt-1 !text-[#f7e7bd]"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(room.code);
-                    notify(t('Room code copied.', 'Kod stołu skopiowany.'), 'success');
-                  }}
+                  onClick={() => void copyCode()}
                   title={t('Copy code', 'Kopiuj kod')}
                 >
                   {room.code}
@@ -302,7 +310,16 @@ export function LobbyRoom({ room }: { room: RoomView }) {
         </section>
 
         <div className="flex items-center justify-between gap-2 text-[0.7rem]">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={leaveRoom}>{t('Leave table', 'Opuść stół')}</button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              leaveRoom();
+              navigate('/rooms');
+            }}
+          >
+            {t('Leave table', 'Opuść stół')}
+          </button>
           <span className="inline-flex items-center gap-1 faint"><Check size={12} /> {t('Reconnects keep your seat in a match', 'Ponowne połączenie zachowuje miejsce w meczu')}</span>
         </div>
       </div>

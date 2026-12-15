@@ -33,6 +33,7 @@ function toSummary(board: BoardState): BoardSummary {
           dummy: board.play.dummy,
           openingLeader: board.play.openingLeader,
           tricks: board.play.tricks,
+          currentTrick: board.play.currentTrick,
           tricksWon: board.play.tricksWon,
           status: board.play.status,
           claim: board.play.claim
@@ -100,7 +101,7 @@ function knownBoard(): BoardState {
   return currentBoard(match)!;
 }
 
-function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede'): BoardState {
+function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede', extraCards = 0): BoardState {
   const rng = seededRng(seed);
   let match = createMatch({ mode: 'single', startDealer: 'N', rng });
   let board = currentBoard(match)!;
@@ -122,6 +123,12 @@ function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede')
     match = applyCardPlay(match, seat, card);
     board = currentBoard(match)!;
   }
+  for (let i = 0; i < extraCards && board.play?.status === 'playing'; i++) {
+    const seat = board.play.currentPlayer;
+    const card = chooseCard(board.play, seat, { level: 'club' });
+    match = applyCardPlay(match, seat, card);
+    board = currentBoard(match)!;
+  }
   if (finish === 'claim') {
     match = applyClaim(match, board.play!.declarer, 8, true);
   } else {
@@ -133,7 +140,13 @@ function partialBoard(seed: number, tricks: number, finish: 'claim' | 'concede')
 function reviewedCards(board: BoardState): number {
   let replay = createPlayState(board.deal, board.play!.contract);
   let reviewed = 0;
-  for (const trick of board.play!.tricks) {
+  const tricks = [
+    ...board.play!.tricks,
+    ...(board.play!.currentTrick.length > 0
+      ? [{ leader: board.play!.currentTrick[0]!.seat, cards: board.play!.currentTrick }]
+      : [])
+  ];
+  for (const trick of tricks) {
     for (const played of trick.cards) {
       if (legalCards(replay, played.seat).length > 1) reviewed += 1;
       replay = applyPlay(replay, played.seat, played.card);
@@ -233,6 +246,16 @@ describe('match analysis', () => {
     const analysis = await analyseMatch([toSummary(board)]);
     expect(analysis.cardsReviewed).toBe(reviewedCards(board));
     expect(analysis.cardsReviewed).toBeGreaterThan(0);
+  });
+
+  it('includes the unfinished trick when a claim ends the board', async () => {
+    const board = partialBoard(7, 4, 'claim', 1);
+    expect(board.status).toBe('scored');
+    expect(board.play?.currentTrick).toHaveLength(1);
+    const withoutPartial = partialBoard(7, 4, 'claim');
+    const analysis = await analyseMatch([toSummary(board)]);
+    expect(analysis.cardsReviewed).toBe(reviewedCards(board));
+    expect(analysis.cardsReviewed).toBeGreaterThan(reviewedCards(withoutPartial));
   });
 
   it('ignores boards without a completed play', async () => {

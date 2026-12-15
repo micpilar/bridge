@@ -1,5 +1,5 @@
 import { Dds, loadDds, type DealPbn } from 'bridge-dds';
-import type { Card, Contract, Deal, PlayedCard, PlayState, Seat, Suit } from '../engine/types';
+import type { Card, Contract, Deal, PlayedCard, PlayState, Seat, Suit, Trick } from '../engine/types';
 import { RANK_NAMES, SEATS, SUIT_SYMBOLS } from '../engine/types';
 import { partnerOf, sideOf } from '../engine/cards';
 import { applyPlay, createPlayState, legalCards } from '../engine/play';
@@ -706,12 +706,18 @@ async function analyseBoard(dds: Dds, board: BoardSummary): Promise<BoardAnalysi
     items: [],
     seats
   };
-  if (!board.contract || !board.play || board.play.tricks.length === 0) return analysis;
+  if (!board.contract || !board.play) return analysis;
+  const partialTrick = board.play.currentTrick ?? [];
+  if (board.play.tricks.length === 0 && partialTrick.length === 0) return analysis;
   const deal = boardDeal(board);
   if (!deal) return analysis;
 
   const contract = board.contract;
-  const trace = board.play.tricks
+  const allTricks: Trick[] =
+    partialTrick.length > 0
+      ? [...board.play.tricks, { leader: partialTrick[0]!.seat, cards: partialTrick }]
+      : board.play.tricks;
+  const trace = allTricks
     .flatMap((trick) => trick.cards.map((entry) => playedCardLabel(entry.card)))
     .join('');
 
@@ -735,7 +741,7 @@ async function analyseBoard(dds: Dds, board: BoardSummary): Promise<BoardAnalysi
   let state = createPlayState(deal, contract);
   let cardIndex = 0;
 
-  for (const trick of board.play.tricks) {
+  for (const trick of allTricks) {
     for (let playedIndex = 0; playedIndex < trick.cards.length; playedIndex++) {
       const played = trick.cards[playedIndex]!;
       if (state.status !== 'playing' || state.currentPlayer !== played.seat) return analysis;

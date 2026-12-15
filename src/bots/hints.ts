@@ -1,8 +1,8 @@
 import type { Card, PlayState, Seat, Suit } from '../engine/types';
 import { RANK_NAMES, SUIT_SYMBOLS } from '../engine/types';
 import { partnerOf, sideOf } from '../engine/cards';
-import { cardsPlayed, legalCards, trickWinner, trumpSuit } from '../engine/play';
-import { isBoss, rankLegalCards } from './play';
+import { cardsPlayed, legalCards, trumpSuit } from '../engine/play';
+import { cardBeats, currentWinner, isBoss, rankLegalCards } from './play';
 
 export interface CardHint {
   card: Card;
@@ -18,8 +18,7 @@ function cardName(card: Card): string {
 }
 
 function winnerOfTrick(state: PlayState): Seat | null {
-  if (state.currentTrick.length === 0) return null;
-  return trickWinner(state.currentTrick, state.contract.strain);
+  return currentWinner(state)?.seat ?? null;
 }
 
 function trickCards(state: PlayState): Card[] {
@@ -88,10 +87,18 @@ function describeFollow(state: PlayState, seat: Seat, card: Card): { text: strin
     };
   }
   if (trump && card.suit === trump) {
+    const current = currentWinner(state);
+    if (current && cardBeats(state, card, current.card)) {
+      return {
+        text: `Ruff with ${cardName(card)} to take the trick.`,
+        pl: `Przebij ${cardName(card)}, aby wziąć lewę.`,
+        rule: 'follow-ruff'
+      };
+    }
     return {
-      text: `Ruff with ${cardName(card)} to take the trick.`,
-      pl: `Przebij ${cardName(card)}, aby wziąć lewę.`,
-      rule: 'follow-ruff'
+      text: `Ruff with ${cardName(card)} would not beat the current winner; keep the trump for later.`,
+      pl: `Przebicie ${cardName(card)} nie bije aktualnie wygrywającej karty; zachowaj atut na później.`,
+      rule: 'follow-ruff-losing'
     };
   }
   return {

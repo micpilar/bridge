@@ -4,7 +4,7 @@ import { openingSuggestions } from './opening';
 import { responseToOpening } from './responses';
 import { openerRebid } from './rebids';
 import { responderRebid } from './responder';
-import { slamResponseSuggestions } from './slam';
+import { slamContinuation, slamResponseSuggestions } from './slam';
 import {
   advancePartnerTakeoutDouble,
   competitiveOpenerRebid,
@@ -73,22 +73,24 @@ export function suggestBids(ctx: BidContext): BidSuggestion[] {
     // A run of passes does not turn the auction competitive. Every seat
     // still evaluates its normal opening, including the fourth hand.
     candidates = openingSuggestions(ctx, analysis);
-  } else if (analysis.ourCalls.length === 0) {
-    // Partner's takeout double asks us to choose a suit.
+  } else if (analysis.ourBids.length === 0) {
+    // Neither partner nor we have bid. Passes are not "our calls": this is
+    // the direct or balancing seat against an opponent opening, including
+    // partner's earlier pass, so competitive actions must stay reachable.
     if (partnerTakeoutDouble(analysis)) {
       candidates = advancePartnerTakeoutDouble(ctx, analysis) ?? competitiveOvercall(ctx, analysis);
-    } else if (analysis.oppCalls.length > 0) {
-      candidates = competitiveOvercall(ctx, analysis);
     } else {
-      candidates = openingSuggestions(ctx, analysis);
+      candidates = competitiveOvercall(ctx, analysis);
     }
   } else if (analysis.currentRole === 'opener') {
     const lastOur = analysis.ourBids[analysis.ourBids.length - 1];
     const partnerBid = lastOur && lastOur.seat === analysis.partner ? lastOur : null;
     if (partnerBid) {
       const slam = slamResponseSuggestions(ctx, analysis);
+      const continuation = slamContinuation(ctx, analysis);
       const stopperAnswer = stopperInquiryResponses(ctx, analysis);
       if (slam) candidates = slam;
+      else if (continuation) candidates = continuation;
       else if (stopperAnswer) candidates = stopperAnswer;
       else candidates = openerRebid(ctx, analysis);
     } else if (analysis.lastOppCall && isBid(analysis.lastOppCall.call)) {

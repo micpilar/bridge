@@ -92,9 +92,9 @@ export function SettingsPage() {
               <button
                 type="button"
                 className="btn btn-secondary shrink-0"
-                onClick={() => {
-                  setDisplayName(name);
-                  notify(t('Display name saved.', 'Nazwa zapisana.'), 'success');
+                onClick={async () => {
+                  const saved = await setDisplayName(name);
+                  if (saved) notify(t('Display name saved.', 'Nazwa zapisana.'), 'success');
                 }}
               >
                 <Check size={15} /> {t('Save', 'Zapisz')}

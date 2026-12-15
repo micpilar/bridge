@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { config, supabaseConfigured } from './config';
 import { RoomManager } from './rooms';
+import { replyAck, safeAck, safeNoAck } from './socket-ack';
+import { trustedAddress } from './address';
 import {
   ensureProfile,
   findProfileByUsername,
@@ -89,6 +91,37 @@ function registrationAllowed(ip: string): boolean {
   return true;
 }
 
+const leaderboardWindow = new Map<string, { count: number; resetAt: number }>();
+const LEADERBOARD_LIMIT = 60;
+const LEADERBOARD_WINDOW_MS = 60_000;
+const LEADERBOARD_CACHE_MS = 30_000;
+const leaderboardCache = new Map<'all' | '30d', { at: number; entries: LeaderboardEntry[] }>();
+
+function leaderboardAllowed(ip: string): boolean {
+  const current = Date.now();
+  if (leaderboardWindow.size > 1000) {
+    for (const [key, entry] of leaderboardWindow) {
+      if (entry.resetAt <= current) leaderboardWindow.delete(key);
+    }
+  }
+  const entry = leaderboardWindow.get(ip);
+  if (!entry || entry.resetAt <= current) {
+    leaderboardWindow.set(ip, { count: 1, resetAt: current + LEADERBOARD_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= LEADERBOARD_LIMIT) return false;
+  entry.count += 1;
+  return true;
+}
+
+async function cachedLeaderboard(period: 'all' | '30d'): Promise<LeaderboardEntry[]> {
+  const hit = leaderboardCache.get(period);
+  if (hit && Date.now() - hit.at < LEADERBOARD_CACHE_MS) return hit.entries;
+  const entries = await leaderboard(period);
+  leaderboardCache.set(period, { at: Date.now(), entries });
+  return entries;
+}
+
 app.get('/api/health', async () => ({ ok: true, accounts: accountsEnabled, up: process.uptime() }));
 
 app.get('/api/config', async () => ({
@@ -100,7 +133,11 @@ app.get('/api/config', async () => ({
 
 app.post('/api/register', async (request, reply) => {
   if (!accountsEnabled) return reply.code(503).send({ error: 'Accounts are not configured on this server.' });
-  if (!registrationAllowed(request.ip || 'unknown')) {
+  const address = trustedAddress(
+    request.headers as Record<string, string | string[] | undefined>,
+    request.raw.socket.remoteAddress ?? request.ip
+  );
+  if (!registrationAllowed(address)) {
     return reply.code(429).send({ error: 'Too many new accounts from this connection. Try again later.' });
   }
   const body = (request.body ?? {}) as { username?: unknown; password?: unknown };
@@ -188,11 +225,18 @@ async function syncLoginWithRetry(accountId: string, username: string): Promise<
   return last;
 }
 
-app.get('/api/leaderboard', async (request) => {
+app.get('/api/leaderboard', async (request, reply) => {
+  const address = trustedAddress(
+    request.headers as Record<string, string | string[] | undefined>,
+    request.raw.socket.remoteAddress ?? request.ip
+  );
+  if (!leaderboardAllowed(address)) {
+    return reply.code(429).send({ error: 'Too many leaderboard requests. Try again in a minute.' });
+  }
   const query = request.query as { period?: string };
   const auth = await authFromRequest(request);
   const period = query.period === '30d' ? '30d' : 'all';
-  const entries = await leaderboard(period);
+  const entries = await cachedLeaderboard(period);
   let me: LeaderboardEntry | null = null;
   if (auth?.profile) {
     me = entries.find((entry) => entry.id === auth.profile!.id) ?? null;
@@ -245,27 +289,6 @@ if (existsSync(join(process.cwd(), 'dist/client'))) {
 
 let roomManager: RoomManager | null = null;
 
-function logSocketError(event: string, error: unknown): void {
-  console.error(`[socket:${event}]`, error);
-}
-
-function safeNoAck(event: string, action: () => void): void {
-  try {
-    action();
-  } catch (error) {
-    logSocketError(event, error);
-  }
-}
-
-function safeAck<T>(event: string, callback: ((result: T) => void) | undefined, fallback: T, action: () => T): void {
-  try {
-    callback?.(action());
-  } catch (error) {
-    logSocketError(event, error);
-    callback?.(fallback);
-  }
-}
-
 const io = new SocketServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(app.server, {
   cors: { origin: true, credentials: false },
   maxHttpBufferSize: 256 * 1024,
@@ -299,6 +322,7 @@ io.use(async (socket, next) => {
     }
   }
   socket.data.playerKey = accountId ?? guestKey;
+  socket.data.guestKey = guestKey;
   socket.data.displayName = displayName;
   socket.data.accountId = accountId;
   socket.data.profile = profile;
@@ -320,7 +344,7 @@ io.on('connection', (socket) => {
   socket.on('room:create', (payload, callback) => {
     const parsed = roomCreateSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid room settings.' });
+      replyAck(callback, { ok: false, error: 'Invalid room settings.' });
       return;
     }
     safeAck('room:create', callback, { ok: false, error: 'Could not create the room.' }, () =>
@@ -331,7 +355,7 @@ io.on('connection', (socket) => {
   socket.on('room:join', (payload, callback) => {
     const parsed = roomJoinSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid room code.' });
+      replyAck(callback, { ok: false, error: 'Invalid room code.' });
       return;
     }
     safeAck('room:join', callback, { ok: false, error: 'Could not join the room.' }, () =>
@@ -346,7 +370,7 @@ io.on('connection', (socket) => {
   socket.on('room:seat', (payload, callback) => {
     const parsed = roomSeatSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid seat.' });
+      replyAck(callback, { ok: false, error: 'Invalid seat.' });
       return;
     }
     safeAck('room:seat', callback, { ok: false, error: 'Could not take that seat.' }, () =>
@@ -357,7 +381,7 @@ io.on('connection', (socket) => {
   socket.on('room:configure', (payload, callback) => {
     const parsed = roomConfigureSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid seat configuration.' });
+      replyAck(callback, { ok: false, error: 'Invalid seat configuration.' });
       return;
     }
     safeAck('room:configure', callback, { ok: false, error: 'Could not change that seat.' }, () =>
@@ -387,7 +411,7 @@ io.on('connection', (socket) => {
   socket.on('auction:call', (payload, callback) => {
     const parsed = auctionCallSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid call.' });
+      replyAck(callback, { ok: false, error: 'Invalid call.' });
       return;
     }
     safeAck('auction:call', callback, { ok: false, error: 'Could not make that call.' }, () =>
@@ -398,7 +422,7 @@ io.on('connection', (socket) => {
   socket.on('play:card', (payload, callback) => {
     const parsed = playCardSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid card.' });
+      replyAck(callback, { ok: false, error: 'Invalid card.' });
       return;
     }
     safeAck('play:card', callback, { ok: false, error: 'Could not play that card.' }, () =>
@@ -415,7 +439,7 @@ io.on('connection', (socket) => {
   socket.on('play:undo:respond', (payload, callback) => {
     const parsed = playUndoRespondSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid takeback response.' });
+      replyAck(callback, { ok: false, error: 'Invalid takeback response.' });
       return;
     }
     safeAck('play:undo:respond', callback, { ok: false, error: 'Could not answer the takeback.' }, () =>
@@ -426,7 +450,7 @@ io.on('connection', (socket) => {
   socket.on('play:claim', (payload, callback) => {
     const parsed = playClaimSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid number of tricks.' });
+      replyAck(callback, { ok: false, error: 'Invalid number of tricks.' });
       return;
     }
     safeAck('play:claim', callback, { ok: false, error: 'Could not claim the tricks.' }, () =>
@@ -437,7 +461,7 @@ io.on('connection', (socket) => {
   socket.on('play:claim:respond', (payload, callback) => {
     const parsed = playClaimRespondSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid claim response.' });
+      replyAck(callback, { ok: false, error: 'Invalid claim response.' });
       return;
     }
     safeAck('play:claim:respond', callback, { ok: false, error: 'Could not answer the claim.' }, () =>
@@ -445,8 +469,10 @@ io.on('connection', (socket) => {
     );
   });
 
-  socket.on('play:concede', () => {
-    safeNoAck('play:concede', () => roomManager!.concede(socket));
+  socket.on('play:concede', (callback) => {
+    safeAck('play:concede', callback, { ok: false, error: 'Could not concede the deal.' }, () =>
+      roomManager!.concede(socket)
+    );
   });
 
   socket.on('chat:send', (payload) => {
@@ -460,17 +486,17 @@ io.on('connection', (socket) => {
 
   socket.on('hint:request', (callback) => {
     try {
-      callback(roomManager!.hint(socket));
+      replyAck(callback, roomManager!.hint(socket));
     } catch (error) {
-      logSocketError('hint:request', error);
-      callback?.({ suggestions: [] });
+      console.error('[socket:hint:request]', error);
+      replyAck(callback, { suggestions: [] });
     }
   });
 
   socket.on('invite:send', (payload, callback) => {
     const parsed = inviteSendSchema.safeParse(payload);
     if (!parsed.success) {
-      callback?.({ ok: false, error: 'Invalid invitation.' });
+      replyAck(callback, { ok: false, error: 'Invalid invitation.' });
       return;
     }
     safeAck('invite:send', callback, { ok: false, error: 'Could not send the invitation.' }, () =>
@@ -480,7 +506,7 @@ io.on('connection', (socket) => {
 
   socket.on('profile:rename', (payload, callback) => {
     if (typeof payload?.displayName !== 'string') {
-      callback?.({ ok: false, error: 'Invalid display name.' });
+      replyAck(callback, { ok: false, error: 'Invalid display name.' });
       return;
     }
     safeAck('profile:rename', callback, { ok: false, error: 'Could not change the display name.' }, () =>

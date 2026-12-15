@@ -52,25 +52,31 @@ describe('Elo', () => {
     ]);
   });
 
-  it('rebases stale updates but leaves already-applied ones alone', () => {
+  it('rebases stale updates but leaves match-marked ones alone', () => {
     const updates = computeTeamElo(players(), 'NS');
-    const applied = updates.map((update) => ({
+    const appliedProfiles = updates.map((update) => ({
       id: update.id,
       rating: (update.beforeRating ?? 1000) + update.delta,
       gamesRated: (update.beforeGamesRated ?? 20) + 1
     }));
-    expect(refreshEloBeforeValues(updates, applied)).toEqual(updates);
+    // Matching values alone are not proof this match was applied: another
+    // rated game may legitimately leave the same rating and game count.
+    const noMarker = refreshEloBeforeValues(updates, appliedProfiles);
+    expect(noMarker.find((update) => update.id === 'n')).toMatchObject({
+      beforeRating: 1012,
+      beforeGamesRated: 21
+    });
 
-    const shifted = applied.map((profile) =>
+    const shifted = appliedProfiles.map((profile) =>
       profile.id === 'n' ? { ...profile, rating: profile.rating + 10 } : profile
     );
-    const refreshed = refreshEloBeforeValues(updates, shifted);
+    const refreshed = refreshEloBeforeValues(updates, shifted, new Set(['s', 'e', 'w']));
     expect(refreshed.find((update) => update.id === 'n')).toMatchObject({
       beforeRating: 1022,
       beforeGamesRated: 21,
       delta: 12
     });
-    // The other three were already written and must not be applied twice.
+    // Players already written by this match's retry must not be applied twice.
     expect(refreshed.filter((update) => update.id !== 'n')).toEqual(
       updates.filter((update) => update.id !== 'n')
     );

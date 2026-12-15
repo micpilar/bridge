@@ -49,14 +49,18 @@ export async function signIn(identifier: string, password: string): Promise<{ er
 
 export async function registerAccount(username: string, password: string): Promise<{ error?: string }> {
   if (!client) return { error: 'Accounts are not configured on this server.' };
-  const response = await fetch('/api/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  const data = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) return { error: data.error ?? 'Could not create the account.' };
-  return signIn(username, password);
+  try {
+    const response = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) return { error: data.error ?? 'Could not create the account.' };
+    return signIn(username, password);
+  } catch {
+    return { error: 'Failed to fetch' };
+  }
 }
 
 export async function signOut(): Promise<void> {

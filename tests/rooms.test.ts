@@ -332,4 +332,152 @@ describe('RoomManager seat, redaction, and claim handling', () => {
       )
     ).toMatchObject({ ok: false });
   });
+
+  it('keeps a lobby seat while another tab of the same player remains', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const room = manager.roomForSocket(host)!;
+    const second = addSocket(sockets, 'host-2', 'Host', 'host-key');
+    expect(manager.joinRoom(second, created.code, false)).toMatchObject({ ok: true });
+    expect(room.seats.N.socketIds.size).toBe(2);
+
+    manager.disconnect(host);
+
+    expect(room.seats.N.playerKey).toBe('host-key');
+    expect(room.seats.N.connected).toBe(true);
+    expect(room.seats.N.isHost).toBe(true);
+    expect(manager.viewFor(room, second).yourSeat).toBe('N');
+    expect(manager.configureSeat(second, 'E', 'bot')).toMatchObject({ ok: true });
+  });
+
+  it('moves every tab when a player changes seats', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const room = manager.roomForSocket(host)!;
+    const second = addSocket(sockets, 'host-2', 'Host', 'host-key');
+    expect(manager.joinRoom(second, created.code, false)).toMatchObject({ ok: true });
+    expect(room.members.get(second.id)?.seat).toBe('N');
+
+    expect(manager.seatRoom(second, 'E')).toMatchObject({ ok: true });
+
+    expect(room.seats.N.playerKey).toBeNull();
+    expect(room.seats.E.playerKey).toBe('host-key');
+    expect(room.seats.E.socketIds).toEqual(new Set(['host', 'host-2']));
+    expect(room.seats.E.isHost).toBe(true);
+    expect(room.members.get(host.id)?.seat).toBe('E');
+    expect(manager.viewFor(room, host).yourSeat).toBe('E');
+  });
+
+  it('rejects two seats held by one player at start', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const room = manager.roomForSocket(host)!;
+    room.seats.E.playerKey = 'host-key';
+    room.seats.E.connected = true;
+    expect(manager.startRoom(room, host)).toMatchObject({
+      ok: false,
+      error: 'Two seats are held by the same player.'
+    });
+  });
+
+  it('notifies and clears spectators when a lobby is destroyed', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const east = addSocket(sockets, 'east', 'East');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'human', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    manager.joinRoom(east, created.code, false);
+    const watcher = addSocket(sockets, 'watcher', 'Watcher', 'watcher-key');
+    expect(manager.joinRoom(watcher, created.code, true)).toMatchObject({ ok: true });
+    const room = manager.roomForSocket(host)!;
+
+    manager.leaveRoom(host);
+    manager.leaveRoom(east);
+
+    expect(watcher.emit).toHaveBeenCalledWith('room:left');
+    expect(watcher.data.roomCode).toBeUndefined();
+    expect(room.members.size).toBe(0);
+    expect(manager.roomForSocket(watcher)).toBeNull();
+  });
+
+  it('lets a spectator socket take a seat that opens without rejoining', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'host', 'Host');
+    const created = manager.createRoom(host, payload({ N: 'human', E: 'empty', S: 'bot', W: 'bot' }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const room = manager.roomForSocket(host)!;
+    const watcher = addSocket(sockets, 'watcher', 'Watcher', 'watcher-key');
+    expect(manager.joinRoom(watcher, created.code, false)).toMatchObject({ ok: true });
+    expect(room.spectators.has(watcher.id)).toBe(true);
+    expect(manager.configureSeat(host, 'E', 'human')).toMatchObject({ ok: true });
+
+    expect(manager.joinRoom(watcher, created.code, false)).toMatchObject({ ok: true });
+
+    expect(room.seats.E.playerKey).toBe('watcher-key');
+    expect(room.spectators.has(watcher.id)).toBe(false);
+    expect(manager.viewFor(room, watcher).yourSeat).toBe('E');
+  });
+
+  it('anchors the claim clock at proposal instead of every acceptance', () => {
+    const { manager, sockets } = harness();
+    const host = addSocket(sockets, 'north', 'North');
+    const east = addSocket(sockets, 'east', 'East');
+    const south = addSocket(sockets, 'south', 'South');
+    const west = addSocket(sockets, 'west', 'West');
+    const created = manager.createRoom(
+      host,
+      payload({ N: 'human', E: 'human', S: 'human', W: 'human' })
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    for (const socket of [east, south, west]) {
+      expect(manager.joinRoom(socket, created.code, false)).toMatchObject({ ok: true });
+    }
+    const room = manager.roomForSocket(host)!;
+    expect(manager.startRoom(room, host)).toMatchObject({ ok: true });
+    room.match = playableMatch();
+
+    expect(manager.claim(east, 7)).toMatchObject({ ok: true });
+    const deadline = room.claimDeadline;
+    expect(deadline).not.toBeNull();
+
+    vi.advanceTimersByTime(1_500);
+    expect(manager.respondToClaim(host, true)).toMatchObject({ ok: true });
+    expect(room.claimDeadline).toBe(deadline);
+
+    vi.advanceTimersByTime(43_500);
+    expect(room.match.boards[0]!.play?.status).toBe('playing');
+    expect(room.claimDeadline).toBeNull();
+  });
+
+  it('reschedules the turn clock when the controller disconnects and reconnects', () => {
+    const { manager, room, north } = takebackTable();
+    expect(room.playDeadline).not.toBeNull();
+    manager.disconnect(north);
+    expect((room.playDeadline ?? 0) - Date.now()).toBe(12_000);
+    expect(room.seats.N.connected).toBe(false);
+
+    const returning = addSocket(new Map(), 'north-2', 'North', 'north-key');
+    expect(manager.joinRoom(returning, room.code, false)).toMatchObject({ ok: true });
+    expect((room.playDeadline ?? 0) - Date.now()).toBe(45_000);
+  });
+
+  it('includes the unfinished trick in claim and concession summaries', () => {
+    const { manager, room, north } = takebackTable();
+    expect(manager.concede(north)).toMatchObject({ ok: true });
+    const summary = manager.viewFor(room, north).game?.boards[0]?.play;
+    expect(summary?.tricks).toHaveLength(0);
+    expect(summary?.currentTrick).toHaveLength(1);
+  });
 });

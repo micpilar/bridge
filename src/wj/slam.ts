@@ -48,7 +48,15 @@ function isGerberAskCandidate(analysis: Analysis): boolean {
 function isBlackwoodAskCandidate(analysis: Analysis): boolean {
   const last = ourLastBid(analysis);
   if (!last || last.call.strain !== 'NT' || last.call.level !== 4) return false;
-  return trumpFor(analysis) != null && !isNtContext(analysis);
+  // 4NT following our own 4♣ Gerber ask is the Gerber ace response (2 aces,
+  // 1 king), not a Blackwood ask. The Gerber continuation handles it.
+  const previous = previousOurBid(analysis, last.index);
+  if (previous && previous.seat === analysis.seat && previous.call.strain === 'C' && previous.call.level === 4) {
+    return false;
+  }
+  // NT openings are not a reason to ignore 4NT: after 1NT–2♦–2♥–4NT the
+  // transfer has already named trumps, and trumpFor() resolves it.
+  return trumpFor(analysis) != null;
 }
 
 export function isGerberAsk(analysis: Analysis): boolean {
@@ -208,8 +216,14 @@ export function hoytAskSuggestions(analysis: Analysis): BidSuggestion[] | null {
   if (!prior || prior.seat !== analysis.seat) return null;
   if (prior.call.strain !== 'NT' || prior.call.level !== 4) return null;
   const trump = trumpFor(analysis);
-  const candidates: ('C' | 'D' | 'H' | 'S')[] = ['C', 'D', 'H', 'S'];
-  const askSuit = candidates.find((suit) => suit !== trump && suit !== last.call.strain) ?? 'H';
+  // The ask must be legal: take the first suit above the response, skipping
+  // trumps. A 5♦ response therefore asks with 5♥/5♠, never the illegal 5♣.
+  const responseIndex = (['C', 'D', 'H', 'S'] as const).indexOf(last.call.strain);
+  const askSuit =
+    (['C', 'D', 'H', 'S'] as const)
+      .slice(responseIndex + 1)
+      .find((suit) => suit !== trump) ?? null;
+  if (!askSuit) return null;
   const ask = bid(5, askSuit);
   return [make(ask, 8, 'hoyt-ask', `${ask.level}${askSuit} — Hoyt: asking for kings; the next suit at the five-level is the ask. (Alert)`, `${ask.level}${askSuit} — Hoyt: pytanie o króle; kolejny kolor na wysokości pięciu to pytanie. (Alert)`, true, 0.8)];
 }

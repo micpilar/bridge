@@ -58,6 +58,7 @@ function Section({
 
 export function TutorialPage() {
   const { t } = useLang();
+  const profile = useApp((state) => state.profile);
   const setAuthDialog = useApp((state) => state.setAuthDialog);
 
   const sections = [
@@ -221,7 +222,7 @@ export function TutorialPage() {
               <div className="flex items-end justify-center gap-2">
                 {trick.map((entry) => (
                   <div key={entry.seat} className="flex flex-col items-center gap-1">
-                    <PlayingCard card={entry.card} style={{ '--card-w': '3.1rem' } as React.CSSProperties} />
+                    <PlayingCard card={entry.card} static style={{ '--card-w': '3.1rem' } as React.CSSProperties} />
                     <span className="text-[0.6rem] font-extrabold faint">{entry.seat}</span>
                   </div>
                 ))}
@@ -334,7 +335,7 @@ export function TutorialPage() {
             <div className="flex flex-wrap gap-2 pt-1">
               <Link to="/" className="btn btn-primary"><Spade size={16} /> {t('Start a solo match', 'Rozpocznij grę z botami')}</Link>
               <Link to="/players" className="btn btn-secondary"><Users size={16} /> {t('Meet the players', 'Poznaj graczy')}</Link>
-              {!useApp.getState().profile && (
+              {!profile && (
                 <button type="button" className="btn btn-ghost" onClick={() => setAuthDialog('signin')}>{t('Create an optional account', 'Załóż opcjonalne konto')}</button>
               )}
             </div>

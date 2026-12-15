@@ -5,14 +5,16 @@ import type { PlayerEntry } from '../../shared/protocol';
 import { filterPublicPlayers } from '../../shared/players';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
+import { localizeError } from '../errors';
 import { Avatar } from '../components/Avatar';
-import { cn, formatNumber } from '../lib';
+import { cn, formatNumber, ratedGamesLabel } from '../lib';
 
 export function PlayersPage() {
   const config = useApp((state) => state.config);
   const profile = useApp((state) => state.profile);
   const room = useApp((state) => state.room);
   const players = useApp((state) => state.players);
+  const playersError = useApp((state) => state.playersError);
   const refreshPlayers = useApp((state) => state.refreshPlayers);
   const invitePlayer = useApp((state) => state.invitePlayer);
   const setAuthDialog = useApp((state) => state.setAuthDialog);
@@ -136,6 +138,15 @@ export function PlayersPage() {
 
           {loading && players.length === 0 ? (
             <div className="empty-state"><Loader2 size={20} className="animate-spin" /><p>{t('Loading players…', 'Ładowanie graczy…')}</p></div>
+          ) : playersError && players.length === 0 ? (
+            <div className="empty-state">
+              <Users size={28} />
+              <p className="font-extrabold text-[var(--ink)]">{localizeError(playersError, lang)}</p>
+              <button type="button" className="btn btn-secondary btn-sm mt-2" onClick={() => void refreshPlayers()} disabled={loading}>
+                {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                {t('Try again', 'Spróbuj ponownie')}
+              </button>
+            </div>
           ) : filtered.length === 0 ? (
             <div className="empty-state">
               <Users size={28} />
@@ -164,10 +175,8 @@ export function PlayersPage() {
                         <span className={cn('badge-dot', player.online && 'online')} />
                       </div>
                       <p className="truncate text-[0.66rem] faint">
-                        @{player.username} · {formatNumber(player.rating, lang)} Elo · {player.gamesRated}{' '}
-                        {player.gamesRated === 1
-                          ? t('rated game', 'mecz rankingowy')
-                          : t('rated games', 'meczów rankingowych')}
+                        @{player.username} · {formatNumber(player.rating, lang)} Elo ·{' '}
+                        {ratedGamesLabel(player.gamesRated, lang)}
                       </p>
                       <p className="mt-0.5 truncate text-[0.65rem] font-semibold muted">
                         {player.inRoom ? (

@@ -397,7 +397,7 @@ export function MatchSummary({ room }: { room: RoomView }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.78rem] font-extrabold">{contractLabel(board.contract, lang)}</p>
                     <p className="text-[0.64rem] faint">
-                      {result ? `${result.tricksTaken} ${t('tricks', 'lew')} · ${made ? t('made', 'wygrany') : t('down', 'obłożony')}` : t('Not played', 'Nierozegrane')}
+                      {result ? `${result.tricksTaken} ${tricksWord(result.tricksTaken, lang)} · ${made ? t('made', 'wygrany') : t('down', 'obłożony')}` : t('Not played', 'Nierozegrane')}
                     </p>
                   </div>
                   <div className="text-right">

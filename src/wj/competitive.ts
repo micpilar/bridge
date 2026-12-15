@@ -48,6 +48,26 @@ function takeoutShape(analysis: Analysis, theirSuit: Suit): boolean {
   return analysis.features.shape[theirSuit] <= 2 && unbidSupport(analysis, theirSuit) >= 2;
 }
 
+const STRAIN_ORDER: readonly string[] = ['C', 'D', 'H', 'S', 'NT'];
+
+/** Lowest legal level for `strain` above the last bid, or null if none. */
+function lowestLegalLevel(analysis: Analysis, strain: Suit | 'NT', minLevel = 1): number | null {
+  let last: { level: number; strain: string } | null = null;
+  for (let i = analysis.calls.length - 1; i >= 0; i--) {
+    const call = analysis.calls[i]!.call;
+    if (isBid(call)) {
+      last = call;
+      break;
+    }
+  }
+  for (let level = Math.max(1, minLevel); level <= 7; level++) {
+    if (!last || level * 5 + STRAIN_ORDER.indexOf(strain) > last.level * 5 + STRAIN_ORDER.indexOf(last.strain)) {
+      return level;
+    }
+  }
+  return null;
+}
+
 export function opponentSuit(analysis: Analysis): Suit | null {
   // The suit of the opponents' last bid, if it is a suit contract.
   for (let i = analysis.calls.length - 1; i >= 0; i--) {
@@ -145,14 +165,17 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
   const their = opponentSuit(analysis);
   if (!their) return null;
   if (analysis.interferenceBeforeOurFirst) return null;
+  const theirCall = [...analysis.calls].reverse().find((entry) => analysis.oppCalls.includes(entry) && isBid(entry.call));
+  const theirLevel = theirCall && isBid(theirCall.call) ? theirCall.call.level : 1;
   const H = h(analysis);
   const s = analysis.features.shape;
   const openingCall = opening.call;
   const suggestions: BidSuggestion[] = [];
 
-  // One-level responses mean the same as without interference.
+  // Responses must clear the opponent's overcall.
   const unbidMajor: 'S' | 'H' | null =
     their === 'S' ? 'H' : their === 'H' ? 'S' : s.S >= 4 ? 'S' : s.H >= 4 ? 'H' : null;
+  const majorLevel = unbidMajor ? lowestLegalLevel(analysis, unbidMajor, 1) : null;
 
   // Sputnik double and the sputnik-style double with spades.
   if (H >= 7 && their === 'S' && s.H >= 4 && s.S < 4 && openingCall.strain !== 'NT') {
@@ -161,8 +184,8 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
   if (H >= 7 && their === 'H' && s.S === 4 && openingCall.strain !== 'NT') {
     suggestions.push(X(3, 'double-spades', 'Double — exactly four spades, 7+ HCP, forcing one round. (Alert)', 'Kontra — dokładnie cztery piki, od 7 PC, forsuje na jedno okrążenie. (Alert)', 0.95));
   }
-  if (H >= 7 && their === 'H' && s.S >= 5) {
-    suggestions.push(B(1, 'S', 3, 'overcall-1S', '1♠ — five or six spades, 7+ HCP, forcing one round.', '1♠ — pięć lub sześć pików, od 7 PC, forsuje na jedno okrążenie.'));
+  if (H >= 7 && their === 'H' && s.S >= 5 && majorLevel !== null) {
+    suggestions.push(B(majorLevel, 'S', 3, `overcall-${majorLevel}S`, `${majorLevel}♠ — five or six spades, 7+ HCP, forcing one round.`, `${majorLevel}♠ — pięć lub sześć pików, od 7 PC, forsuje na jedno okrążenie.`));
   }
 
   // Cue-bid of the opponent's suit: stopper inquiry, 12+.
@@ -175,24 +198,30 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
     }
   }
 
-  // 1NT: 7–9 with a stopper and no four-card major; 2NT: 10–11 with a stopper.
+  // 1NT/2NT: with a stopper and no four-card major.
   if (H >= 7 && H <= 9 && stopper(analysis.hand, their) && s.S < 4 && s.H < 4) {
-    suggestions.push(B(1, 'NT', 8, 'overcall-1NT', '1NT — 7–9 HCP, no four-card major, a stopper in the opponent’s suit; not forcing.', '1BA — 7–9 PC, bez czwórki starszej, zatrzymanie w kolorze przeciwnika; nieforsująca.'));
+    const ntLevel = lowestLegalLevel(analysis, 'NT', theirLevel >= 2 ? 2 : 1);
+    if (ntLevel !== null) {
+      suggestions.push(B(ntLevel, 'NT', 8, 'overcall-1NT', `${ntLevel}NT — 7–9 HCP, no four-card major, a stopper in the opponent’s suit; not forcing.`, `${ntLevel}BA — 7–9 PC, bez czwórki starszej, zatrzymanie w kolorze przeciwnika; nieforsująca.`));
+    }
   }
   if (H >= 10 && H <= 11 && stopper(analysis.hand, their)) {
-    suggestions.push(B(2, 'NT', 8, 'overcall-2NT', '2NT — 10–11 HCP with a stopper in the opponent’s suit; invitational to 3NT.', '2BA — 10–11 PC z zatrzymaniem w kolorze przeciwnika; inwit do 3BA.'));
+    const ntLevel = lowestLegalLevel(analysis, 'NT', 2);
+    if (ntLevel !== null) {
+      suggestions.push(B(ntLevel, 'NT', 8, 'overcall-2NT', `${ntLevel}NT — 10–11 HCP with a stopper in the opponent’s suit; invitational to 3NT.`, `${ntLevel}BA — 10–11 PC z zatrzymaniem w kolorze przeciwnika; inwit do 3BA.`));
+    }
   }
 
-  // Natural one-level responses.
-  if (unbidMajor && H >= 7 && s[unbidMajor] >= 4) {
-    const level = 1;
-    suggestions.push(B(level, unbidMajor, 10, `overcall-${level}${unbidMajor}`, `${level}${unbidMajor} — at least four cards, 7+ HCP; one-level responses are unchanged.`, `${level}${unbidMajor} — co najmniej cztery karty, od 7 PC; odpowiedzi na wysokości jeden bez zmian.`));
+  // Natural responses in the unbid major.
+  if (unbidMajor && majorLevel !== null && H >= 7 && s[unbidMajor] >= 4) {
+    suggestions.push(B(majorLevel, unbidMajor, 10, `overcall-${majorLevel}${unbidMajor}`, `${majorLevel}${unbidMajor} — at least four cards, 7+ HCP; forced above the overcall.`, `${majorLevel}${unbidMajor} — co najmniej cztery karty, od 7 PC; odzywka powyżej wejścia.`));
   }
   if (H >= 10) {
     for (const suit of ['S', 'H', 'D', 'C'] as Suit[]) {
       if (suit === their || suit === unbidMajor || s[suit] < 5) continue;
-      if (suit === 'S' && s.S < 5) continue;
-      suggestions.push(B(2, suit, 12, `overcall-2${suit}`, `2${suit} — natural, five-card suit, 10+ HCP; forcing one round.`, `2${suit} — odzywka naturalna: pięciokartowy kolor, od 10 PC; forsuje na jedno okrążenie.`));
+      const level = lowestLegalLevel(analysis, suit, 2);
+      if (level === null) continue;
+      suggestions.push(B(level, suit, 12, `overcall-${level}${suit}`, `${level}${suit} — natural, five-card suit, 10+ HCP; forcing one round.`, `${level}${suit} — odzywka naturalna: pięciokartowy kolor, od 10 PC; forsuje na jedno okrążenie.`));
     }
   }
 
@@ -200,9 +229,15 @@ export function afterPartnerOvercall(ctx: BidContext, analysis: Analysis): BidSu
   const openSuit = openingCall.strain;
   if (openSuit !== 'NT' && s[openSuit] >= 3) {
     if (H >= 10) {
-      suggestions.push(B(3, openSuit, 8, 'overcall-raise', `3${openSuit} — 10+ HCP with a fit, invitational.`, `3${openSuit} — od 10 PC z fitem, inwit.`));
+      const level = lowestLegalLevel(analysis, openSuit, 3);
+      if (level !== null) {
+        suggestions.push(B(level, openSuit, 8, 'overcall-raise', `${level}${openSuit} — 10+ HCP with a fit, invitational or better.`, `${level}${openSuit} — od 10 PC z fitem, inwit lub lepiej.`));
+      }
     } else if (H >= 7) {
-      suggestions.push(B(2, openSuit, 10, 'overcall-simple-raise', `2${openSuit} — 7–9 HCP with a fit, not forcing.`, `2${openSuit} — 7–9 PC z fitem, nieforsująca.`));
+      const level = lowestLegalLevel(analysis, openSuit, 2);
+      if (level !== null && level <= 3) {
+        suggestions.push(B(level, openSuit, 10, 'overcall-simple-raise', `${level}${openSuit} — 7–9 HCP with a fit, not forcing.`, `${level}${openSuit} — 7–9 PC z fitem, nieforsująca.`));
+      }
     }
   }
   return suggestions.length ? suggestions : null;
@@ -320,10 +355,16 @@ export function competitiveOpenerRebid(ctx: BidContext, analysis: Analysis): Bid
       suggestions.push(X(5, 'reopen-double', `Double — reopening takeout: 12+ HCP, short ${their}, support for the unbid suits.`, `Kontra — wywoławcza wznawiająca: od 12 PC, krótkość w kolorze przeciwnika, fit w pozostałych kolorach.`, 0.88));
     }
     if (openSuit !== 'NT' && s[openSuit] >= 6) {
-      suggestions.push(B(2, openSuit, 8, 'rebid-six', `2${openSuit} — rebid of the six-card opening suit.`, `2${openSuit} — powtórzenie sześciokartowego koloru otwarcia.`));
+      const level = lowestLegalLevel(analysis, openSuit, 2);
+      if (level !== null) {
+        suggestions.push(B(level, openSuit, 8, 'rebid-six', `${level}${openSuit} — rebid of the six-card opening suit.`, `${level}${openSuit} — powtórzenie sześciokartowego koloru otwarcia.`));
+      }
     }
     if (openSuit === 'NT' && stopper(analysis.hand, their) && H >= 15) {
-      suggestions.push(B(2, 'NT', 8, 'rebid-NT', '2NT — 15+ HCP with a stopper in the opponent’s suit.', '2BA — od 15 PC z zatrzymaniem w kolorze przeciwnika.'));
+      const level = lowestLegalLevel(analysis, 'NT', 2);
+      if (level !== null) {
+        suggestions.push(B(level, 'NT', 8, 'rebid-NT', `${level}NT — 15+ HCP with a stopper in the opponent’s suit.`, `${level}BA — od 15 PC z zatrzymaniem w kolorze przeciwnika.`));
+      }
     }
   }
   if (suggestions.length === 0) suggestions.push(P(20));
@@ -342,28 +383,39 @@ export function stopperInquiryResponses(ctx: BidContext, analysis: Analysis): Bi
   const openSuit = opening.call.strain;
   const H = h(analysis);
   const s = analysis.features.shape;
-  const cueLevel = partnerBid.call.level;
   const suggestions: BidSuggestion[] = [];
 
-  // The reply must be above the cue-bid.
-  const level = Math.max(cueLevel, 2);
   if (openSuit === 'NT') {
-    suggestions.push(B(3, 'NT', 5, 'stopper-3NT', '3NT — the stopper is held; to play.', '3BA — zatrzymanie jest; kontrakt.'));
-    return suggestions;
+    const ntLevel = lowestLegalLevel(analysis, 'NT', 3);
+    if (ntLevel !== null) {
+      suggestions.push(B(ntLevel, 'NT', 5, 'stopper-3NT', `${ntLevel}NT — the stopper is held; to play.`, `${ntLevel}BA — zatrzymanie jest; kontrakt.`));
+    }
+    return suggestions.length ? suggestions : null;
   }
 
   if (stopper(analysis.hand, their)) {
-    const ntLevel = level <= 2 ? 2 : 3;
-    suggestions.push(B(ntLevel, 'NT', 5, 'stopper-NT', `${ntLevel}NT — stopper in the opponent’s suit; suggests no-trump.`, `${ntLevel}BA — zatrzymanie w kolorze przeciwnika; propozycja bez atu.`));
+    const ntLevel = lowestLegalLevel(analysis, 'NT', 2);
+    if (ntLevel !== null) {
+      suggestions.push(B(ntLevel, 'NT', 5, 'stopper-NT', `${ntLevel}NT — stopper in the opponent’s suit; suggests no-trump.`, `${ntLevel}BA — zatrzymanie w kolorze przeciwnika; propozycja bez atu.`));
+    }
   }
   if (s[openSuit] >= 6 && H >= 15 && s[their] <= 2) {
-    suggestions.push(B(level, their, 8, 'stopper-shortness', `${level}${their} — 15–17 HCP with a six-card suit and shortness in the opponent’s suit.`, `${level}${their} — 15–17 PC z sześciokartowym kolorem i krótkością w kolorze przeciwnika.`));
+    const cue = lowestLegalLevel(analysis, their, 2);
+    if (cue !== null) {
+      suggestions.push(B(cue, their, 8, 'stopper-shortness', `${cue}${their} — 15–17 HCP with a six-card suit and shortness in the opponent’s suit.`, `${cue}${their} — 15–17 PC z sześciokartowym kolorem i krótkością w kolorze przeciwnika.`));
+    }
   }
   if (s[openSuit] >= 5 && s.C >= 4 && openSuit !== 'C') {
-    suggestions.push(B(3, 'C', 10, 'stopper-3C', '3♣ — five-card opening suit and four or five clubs, no stopper.', '3♣ — pięciokartowy kolor otwarcia i cztery lub pięć trefli, brak zatrzymania.'));
+    const clubLevel = lowestLegalLevel(analysis, 'C', 3);
+    if (clubLevel !== null) {
+      suggestions.push(B(clubLevel, 'C', 10, 'stopper-3C', `${clubLevel}♣ — five-card opening suit and four or five clubs, no stopper.`, `${clubLevel}♣ — pięciokartowy kolor otwarcia i cztery lub pięć trefli, brak zatrzymania.`));
+    }
   }
   if (s[openSuit] >= 5) {
-    suggestions.push(B(3, openSuit, 12, 'stopper-3D', `3${openSuit} — five-card opening suit, no stopper in the opponent’s suit.`, `3${openSuit} — pięciokartowy kolor otwarcia, brak zatrzymania w kolorze przeciwnika.`));
+    const suitLevel = lowestLegalLevel(analysis, openSuit, 3);
+    if (suitLevel !== null) {
+      suggestions.push(B(suitLevel, openSuit, 12, 'stopper-3D', `${suitLevel}${openSuit} — five-card opening suit, no stopper in the opponent’s suit.`, `${suitLevel}${openSuit} — pięciokartowy kolor otwarcia, brak zatrzymania w kolorze przeciwnika.`));
+    }
   }
   return suggestions.length ? suggestions : null;
 }

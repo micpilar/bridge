@@ -95,12 +95,21 @@ function respondTo1D(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const s = analysis.features.shape;
   const hand = ctx.hand;
 
+  // 1♦ is limited to 12–17; a weak responder is not forced to bid.
+  if (h <= 6) {
+    return [make(pass(), 20, '1D-pass-weak', 'Pass — 0–6 HCP; pass is the normal response to the limited 1♦ opening.', 'Pas — 0–6 PC; pas jest normalną odpowiedzią na ograniczone otwarcie 1♦.', false, 0.8)];
+  }
   if (s.H >= 4 || s.S >= 4) {
     const major = majorResponse(ctx, analysis, s);
     if (major.length > 0) return major;
   }
   if (s.C >= 5 && h >= 10) {
     return [make(bid(2, 'C'), 10, '1D-2C', '2♣ — 10+ HCP and at least five clubs, forcing.', '2♣ — od 10 PC i co najmniej pięć trefli, forsuje.', false, 0.9)];
+  }
+  // A semibalanced hand with six diamonds is too strong for the 7–9
+  // constructive raise and cannot use the balanced 1NT/2NT/3NT branches.
+  if (s.D >= 6 && h >= 11 && h <= 16 && !analysis.features.balanced) {
+    return [make(bid(3, 'D'), 10, '1D-3D-limit', '3♦ — 11–16 HCP with six diamonds, invitational to 5♦/3NT.', '3♦ — 11–16 PC z sześcioma karami, inwit do 5♦/3BA.', false, 0.85)];
   }
   if (s.D >= 3 && h >= 7 && h <= 9) {
     return [make(bid(2, 'D'), 10, '1D-2D', '2♦ — 7–9 HCP with a diamond fit; constructive raise, not forcing.', '2♦ — 7–9 PC z fitem karowym; podniesienie konstruktywne, nieforsujące.', false, 0.85)];
@@ -136,7 +145,7 @@ function respondTo1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
       return [make(bid(1, 'S'), 10, '1H-1S', '1♠ — at least four spades, 7+ HCP, forcing one round.', '1♠ — co najmniej cztery piki, od 7 PC, forsuje na jedno okrążenie.', false, 0.9)];
     }
   }
-  if (h >= 12 && fitH && s.H >= 4) {
+  if (h >= 12 && fitH) {
     return [make(bid(4, 'H'), 10, '1H-4H', '4♥ — 12–16 HCP with a heart fit, to play.', '4♥ — 12–16 PC z fitem kierowym, kontrakt.', false, 0.9)];
   }
   if (h >= 10 && h <= 11 && fitH) {
@@ -154,6 +163,9 @@ function respondTo1H(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   if (h >= 12 && h <= 16 && !fitH && s.S < 4) {
     return [make(bid(3, 'NT'), 10, '1H-3NT', '3NT — 12–16 HCP, no four-card spade suit and no heart fit, to play.', '3BA — 12–16 PC, bez czwórki pików i fitu kierowego, kontrakt.', false, 0.9)];
   }
+  if (h >= 17 && !fitH && s.S < 4) {
+    return [make(bid(3, 'NT'), 10, '1H-3NT-strong', '3NT — 17+ HCP, no four-card spade suit and no heart fit, to play.', '3BA — od 17 PC, bez czwórki pików i fitu kierowego, kontrakt.', false, 0.9)];
+  }
   if (h >= 11 && h <= 12 && !fitH && s.S < 4) {
     return [make(bid(2, 'NT'), 10, '1H-2NT', '2NT — 11–12 HCP, no four-card spade and no heart fit, invitational to 3NT.', '2BA — 11–12 PC, bez czwórki pików i fitu kierowego, inwit do 3BA.', false, 0.9)];
   }
@@ -168,7 +180,7 @@ function respondTo1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   const s = analysis.features.shape;
   const fitS = s.S >= 3;
 
-  if (h >= 12 && fitS && s.S >= 4) {
+  if (h >= 12 && fitS) {
     return [make(bid(4, 'S'), 10, '1S-4S', '4♠ — 12–16 HCP with a spade fit, to play.', '4♠ — 12–16 PC z fitem pikowym, kontrakt.', false, 0.9)];
   }
   if (h >= 10 && h <= 11 && fitS) {
@@ -188,6 +200,9 @@ function respondTo1S(ctx: BidContext, analysis: Analysis): BidSuggestion[] {
   }
   if (h >= 12 && h <= 16 && !fitS) {
     return [make(bid(3, 'NT'), 10, '1S-3NT', '3NT — 12–16 HCP with no spade fit, to play.', '3BA — 12–16 PC bez fitu pikowego, kontrakt.', false, 0.9)];
+  }
+  if (h >= 17 && !fitS) {
+    return [make(bid(3, 'NT'), 10, '1S-3NT-strong', '3NT — 17+ HCP with no spade fit, to play.', '3BA — od 17 PC bez fitu pikowego, kontrakt.', false, 0.9)];
   }
   if (h >= 10 && h <= 12 && !fitS) {
     return [make(bid(2, 'NT'), 10, '1S-2NT', '(10)11–12 HCP with no spade fit, invitational to 3NT.', '(10)11–12 PC bez fitu pikowego, inwit do 3BA.', false, 0.9)];
@@ -293,6 +308,9 @@ function respondToWeakTwo(ctx: BidContext, analysis: Analysis, openingSuit: 'D' 
   }
   if (h >= 12) {
     return [make(bid(3, 'NT'), 10, 'weak-two-3NT', '3NT — 12+ HCP, no fit, to play opposite the weak two.', '3BA — od 12 PC, bez fitu, kontrakt po bloku.', false, 0.8)];
+  }
+  if (h < 10) {
+    return [make(pass(), 20, 'weak-two-pass', 'Pass — fewer than 10 HCP and no fit; not enough for the 2NT enquiry.', 'Pas — mniej niż 10 PC i brak fitu; za mało na pytanie 2BA.', false, 0.8)];
   }
   return [make(bid(2, 'NT'), 20, 'weak-two-2NT', '2NT — invitational enquiry; no fit and 10–11 HCP.', '2BA — inwit; bez fitu i 10–11 PC.', true, 0.6)];
 }

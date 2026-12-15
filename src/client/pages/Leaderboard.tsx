@@ -3,8 +3,9 @@ import { Crown, Loader2, Medal, Trophy } from 'lucide-react';
 import type { LeaderboardEntry, Profile } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
+import { localizeError } from '../errors';
 import { Avatar } from '../components/Avatar';
-import { cn, formatNumber } from '../lib';
+import { cn, formatNumber, ratedGamesLabel } from '../lib';
 import { Link } from 'react-router-dom';
 
 export function LeaderboardPage() {
@@ -92,7 +93,7 @@ export function LeaderboardPage() {
         {loading ? (
           <div className="empty-state"><Loader2 className="animate-spin" size={22} /><p>{t('Loading the table…', 'Ładowanie rankingu…')}</p></div>
         ) : error ? (
-          <div className="empty-state"><p>{error}</p></div>
+          <div className="empty-state"><p>{localizeError(error, lang)}</p></div>
         ) : entries.length === 0 ? (
           <div className="empty-state">
             <Trophy size={26} />
@@ -112,8 +113,7 @@ export function LeaderboardPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.82rem] font-extrabold">{entry.displayName}{isMe ? ` · ${t('you', 'Ty')}` : ''}</p>
                     <p className="text-[0.65rem] faint">
-                      @{entry.username} · {entry.gamesRated}{' '}
-                      {entry.gamesRated === 1 ? t('rated game', 'mecz rankingowy') : t('rated games', 'meczów rankingowych')}
+                      @{entry.username} · {ratedGamesLabel(entry.gamesRated, lang)}
                     </p>
                   </div>
                   <div className="text-right">

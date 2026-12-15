@@ -26,24 +26,20 @@ export function kFactor(gamesRated: number): number {
 }
 
 /**
- * Rebase a cached plan on the profiles as they are now. An update whose after
- * values are already present was applied by an earlier attempt and is kept as
- * is (the writer skips it). Anything else gets fresh conditional-write bases,
- * so a concurrent rated game does not make every retry fail on stale values.
+ * Rebase the not-yet-applied updates on the profiles as they are now. Applied
+ * updates are left untouched; an unapplied update gets fresh before values so
+ * a concurrent rated game cannot make every retry fail on stale values.
  */
 export function refreshEloBeforeValues(
   updates: EloUpdate[],
-  profiles: readonly Pick<RatedPlayer, 'id' | 'rating' | 'gamesRated'>[]
+  profiles: readonly Pick<RatedPlayer, 'id' | 'rating' | 'gamesRated'>[],
+  applied: ReadonlySet<string> = new Set()
 ): EloUpdate[] {
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
   return updates.map((update) => {
+    if (applied.has(update.id)) return update;
     const profile = byId.get(update.id);
     if (!profile) throw new Error(`Missing profile ${update.id}`);
-    const beforeRating = update.beforeRating ?? profile.rating;
-    const beforeGames = update.beforeGamesRated ?? profile.gamesRated;
-    const afterRating = Math.max(100, beforeRating + update.delta);
-    const afterGames = beforeGames + (update.rated ? 1 : 0);
-    if (profile.rating === afterRating && profile.gamesRated === afterGames) return update;
     return {
       ...update,
       beforeRating: profile.rating,

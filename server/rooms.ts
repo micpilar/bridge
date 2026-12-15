@@ -59,6 +59,7 @@ import {
   supabaseConfigured
 } from './supabase';
 import { computeTeamElo, refreshEloBeforeValues, type EloUpdate } from './elo';
+import { trustedAddress } from './address';
 
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, DefaultEventsMap, SocketData>;
@@ -69,6 +70,7 @@ const REJOIN_WINDOW_MS = 2 * 60 * 1000;
 
 interface RoomSeat extends SeatConfig {
   playerKey: string | null;
+  guestKey: string | null;
   accountId: string | null;
   socketIds: Set<string>;
 }
@@ -76,6 +78,7 @@ interface RoomSeat extends SeatConfig {
 interface Member {
   socketId: string;
   playerKey: string;
+  guestKey?: string;
   name: string;
   accountId?: string;
   seat?: Seat;
@@ -109,6 +112,8 @@ interface RatingPlan {
   updates: EloUpdate[];
   deltas: Record<string, number>;
   playerIds: string[];
+  /** Players whose conditional write already succeeded for this match. */
+  applied: Set<string>;
 }
 
 interface Room {
@@ -164,6 +169,7 @@ function emptySeat(): RoomSeat {
     name: '',
     level: undefined,
     playerKey: null,
+    guestKey: null,
     accountId: null,
     connected: false,
     isHost: false,
@@ -199,24 +205,8 @@ function now(): number {
   return Date.now();
 }
 
-function headerValue(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-/**
- * The first X-Forwarded-For entry is supplied by the client and can be spoofed.
- * Prefer Cloudflare's client-IP header, otherwise take the last hop, which is
- * the address appended by the proxy closest to us. That keeps guest rate
- * limits pinned to the real connection instead of a rotating header.
- */
 function socketAddress(socket: TypedSocket): string {
-  const headers = socket.handshake?.headers ?? {};
-  const cloudflare = headerValue(headers['cf-connecting-ip'])?.trim();
-  if (cloudflare) return cloudflare;
-  const forwardedRaw = headers['x-forwarded-for'];
-  const forwarded = Array.isArray(forwardedRaw) ? forwardedRaw.join(',') : forwardedRaw;
-  const hops = forwarded?.split(',').map((hop) => hop.trim()).filter(Boolean) ?? [];
-  return hops[hops.length - 1] || socket.handshake?.address || 'unknown';
+  return trustedAddress(socket.handshake?.headers, socket.handshake?.address);
 }
 
 function matchId(): string {
@@ -301,6 +291,27 @@ export class RoomManager {
     return [...room.members.keys()]
       .map((id) => this.io.sockets.sockets.get(id) as TypedSocket | undefined)
       .filter((socket): socket is TypedSocket => Boolean(socket));
+  }
+
+  /**
+   * A seat belongs to the same player across an account sign-in/sign-out. An
+   * account may claim a guest seat, and the browser's guest key may reclaim the
+   * seat it signed in from; a different account cannot claim an account-owned
+   * seat.
+   */
+  private seatMatchesSocket(seat: RoomSeat, socket: TypedSocket): boolean {
+    if (seat.kind !== 'human' || !seat.playerKey) return false;
+    if (seat.playerKey === socket.data.playerKey) return true;
+    const guestKey = socket.data.guestKey;
+    if (!guestKey || seat.guestKey !== guestKey) return false;
+    if (!socket.data.accountId) return true;
+    return seat.accountId === null || seat.accountId === socket.data.accountId;
+  }
+
+  private assignSeatIdentity(seat: RoomSeat, socket: TypedSocket): void {
+    seat.playerKey = socket.data.playerKey;
+    seat.accountId = socket.data.accountId ?? null;
+    if (socket.data.guestKey) seat.guestKey = socket.data.guestKey;
   }
 
   /** Send a transient toast to every open tab of one seat. */
@@ -491,6 +502,7 @@ export class RoomManager {
               dummy: board.play.dummy,
               openingLeader: board.play.openingLeader,
               tricks: board.play.tricks,
+              currentTrick: board.play.currentTrick,
               tricksWon: board.play.tricksWon,
               status: board.play.status,
               claim: board.play.claim
@@ -638,6 +650,7 @@ export class RoomManager {
     }
     room.seats[hostSeat].playerKey = socket.data.playerKey;
     room.seats[hostSeat].accountId = socket.data.accountId ?? null;
+    room.seats[hostSeat].guestKey = socket.data.guestKey ?? null;
     room.seats[hostSeat].name = socket.data.displayName;
     room.seats[hostSeat].isHost = true;
     room.seats[hostSeat].connected = true;
@@ -654,12 +667,6 @@ export class RoomManager {
       const started = this.startRoom(room, socket);
       if (!started.ok) {
         this.destroyRoom(room);
-        socket.data.roomCode = undefined;
-        socket.data.seat = undefined;
-        socket.data.spectator = undefined;
-        room.members.delete(socket.id);
-        socket.leave(`room:${room.code}`);
-        socket.emit('room:left');
         this.sendLobbyList();
         this.schedulePresenceBroadcast();
         return { ok: false, error: started.error ?? 'Could not start the match.' };
@@ -679,10 +686,12 @@ export class RoomManager {
     const rejoining = Boolean(
       room &&
         (room.members.has(socket.id) ||
-          [...room.members.values()].some((member) => member.playerKey === socket.data.playerKey) ||
-          SEATS.some(
-            (seat) => room.seats[seat].kind === 'human' && room.seats[seat].playerKey === socket.data.playerKey
+          [...room.members.values()].some(
+            (member) =>
+              member.playerKey === socket.data.playerKey ||
+              (socket.data.guestKey != null && member.guestKey === socket.data.guestKey)
           ) ||
+          SEATS.some((seat) => this.seatMatchesSocket(room.seats[seat], socket)) ||
           (recent !== undefined && now() - recent < REJOIN_WINDOW_MS))
     );
     if (!rejoining && this.rateLimited(socket, 'join', 20, 60_000)) {
@@ -690,9 +699,10 @@ export class RoomManager {
     }
     if (!room) return { ok: false, error: 'Room not found.' };
     if (socket.data.roomCode && socket.data.roomCode !== code) this.leaveRoom(socket);
-    if (room.members.has(socket.id)) return { ok: true, code };
+    const currentMember = room.members.get(socket.id);
+    if (currentMember && (!currentMember.spectator || spectator)) return { ok: true, code };
 
-    const existingSeat = SEATS.find((seat) => room.seats[seat].playerKey === socket.data.playerKey && room.seats[seat].kind === 'human');
+    const existingSeat = SEATS.find((seat) => this.seatMatchesSocket(room.seats[seat], socket));
     let seat: Seat | null = existingSeat ?? null;
     let isSpectator = spectator;
 
@@ -700,8 +710,7 @@ export class RoomManager {
       const open = SEATS.find((s) => room.seats[s].kind === 'human' && !room.seats[s].playerKey);
       if (open) {
         seat = open;
-        room.seats[open].playerKey = socket.data.playerKey;
-        room.seats[open].accountId = socket.data.accountId ?? null;
+        this.assignSeatIdentity(room.seats[open], socket);
         room.seats[open].name = socket.data.displayName;
         room.seats[open].connected = true;
         room.seats[open].socketIds.add(socket.id);
@@ -709,10 +718,10 @@ export class RoomManager {
         isSpectator = true;
       }
     } else if (seat) {
+      this.assignSeatIdentity(room.seats[seat], socket);
       room.seats[seat].connected = true;
       room.seats[seat].socketIds.add(socket.id);
       room.seats[seat].name = socket.data.displayName;
-      if (socket.data.accountId) room.seats[seat].accountId = socket.data.accountId;
     }
 
     if (!seat) {
@@ -737,7 +746,7 @@ export class RoomManager {
         seat ? `${socket.data.displayName} dołącza na miejsce ${seat}.` : `${socket.data.displayName} dołącza jako widz.`
       );
     }
-    this.broadcast(room);
+    this.sync(room);
     this.sendLobbyList();
     this.schedulePresenceBroadcast();
     return { ok: true, code };
@@ -750,12 +759,15 @@ export class RoomManager {
     const member: Member = {
       socketId: socket.id,
       playerKey: socket.data.playerKey,
+      guestKey: socket.data.guestKey,
       name: socket.data.displayName,
       accountId: socket.data.accountId,
       seat,
       spectator
     };
     room.members.set(socket.id, member);
+    if (spectator) room.spectators.set(socket.id, member);
+    else room.spectators.delete(socket.id);
     socket.join(`room:${room.code}`);
     socket.emit('room:view', this.viewFor(room, socket));
   }
@@ -774,13 +786,15 @@ export class RoomManager {
     if (member?.seat) {
       const seat = room.seats[member.seat];
       seat.socketIds.delete(socket.id);
-      if (seat.socketIds.size === 0) seat.connected = false;
-      if (room.status === 'lobby') {
-        seat.playerKey = null;
-        seat.accountId = null;
-        seat.name = '';
-        seat.isHost = false;
+      if (seat.socketIds.size === 0) {
         seat.connected = false;
+        if (room.status === 'lobby') {
+          seat.playerKey = null;
+          seat.accountId = null;
+          seat.guestKey = null;
+          seat.name = '';
+          seat.isHost = false;
+        }
       }
     }
     if (member?.spectator) room.spectators.delete(socket.id);
@@ -790,7 +804,6 @@ export class RoomManager {
       const humans = SEATS.filter((s) => room.seats[s].kind === 'human' && room.seats[s].playerKey);
       if (humans.length === 0) {
         this.destroyRoom(room);
-        socket.emit('room:left');
         this.sendLobbyList();
         this.schedulePresenceBroadcast();
         return;
@@ -802,7 +815,7 @@ export class RoomManager {
       this.handleUndoDeparture(room, member?.seat);
     }
     this.systemChat(room, `${member?.name ?? 'A player'} left the table.`, `${member?.name ?? 'Gracz'} opuszcza stół.`);
-    this.broadcast(room);
+    this.sync(room);
     this.sendLobbyList();
     this.schedulePresenceBroadcast();
     socket.emit('room:left');
@@ -832,6 +845,15 @@ export class RoomManager {
   private destroyRoom(room: Room): void {
     this.clearTimer(room);
     this.rooms.delete(room.code);
+    for (const socket of this.membersOf(room)) {
+      socket.data.roomCode = undefined;
+      socket.data.seat = undefined;
+      socket.data.spectator = undefined;
+      socket.leave(`room:${room.code}`);
+      socket.emit('room:left');
+    }
+    room.members.clear();
+    room.spectators.clear();
   }
 
   disconnect(socket: TypedSocket): void {
@@ -843,18 +865,19 @@ export class RoomManager {
       if (member?.seat) {
         const seat = room.seats[member.seat];
         seat.socketIds.delete(socket.id);
-        if (seat.socketIds.size === 0) seat.connected = false;
+        if (seat.socketIds.size === 0) {
+          seat.connected = false;
+          if (room.status === 'lobby') {
+            seat.playerKey = null;
+            seat.accountId = null;
+            seat.guestKey = null;
+            seat.name = '';
+            seat.isHost = false;
+          }
+        }
       }
       if (member?.spectator) room.spectators.delete(socket.id);
       if (room.status === 'lobby') {
-        if (member?.seat) {
-          const seat = room.seats[member.seat];
-          seat.playerKey = null;
-          seat.accountId = null;
-          seat.name = '';
-          seat.connected = false;
-          seat.isHost = false;
-        }
         this.reassignHost(room);
         if (SEATS.every((s) => !room.seats[s].playerKey || room.seats[s].kind !== 'human')) {
           this.destroyRoom(room);
@@ -869,7 +892,7 @@ export class RoomManager {
         this.withdrawClaimIfResponderLeft(room, member?.seat);
         this.handleUndoDeparture(room, member?.seat);
       }
-      this.broadcast(room);
+      this.sync(room);
     }
     socket.data.roomCode = undefined;
     this.unregisterPresence(socket);
@@ -892,31 +915,44 @@ export class RoomManager {
     if (target.playerKey) return { ok: false, error: 'That seat is taken.' };
     const member = room.members.get(socket.id);
     if (!member) return { ok: false, error: 'Not in this room.' };
-    const wasHost = member.seat ? room.seats[member.seat].isHost : false;
-    if (member.seat) {
-      const old = room.seats[member.seat];
-      old.playerKey = null;
-      old.accountId = null;
-      old.name = '';
-      old.connected = false;
-      old.isHost = false;
-      old.socketIds.delete(socket.id);
+    const source =
+      member.seat ??
+      SEATS.find((other) => other !== seat && room.seats[other].playerKey === socket.data.playerKey) ??
+      null;
+    const sourceSeat = source ? room.seats[source] : null;
+    const socketIds = [...new Set([...(sourceSeat?.socketIds ?? []), socket.id])];
+    const wasHost = sourceSeat?.isHost ?? false;
+    const name = sourceSeat?.name ?? member.name;
+    if (sourceSeat && source !== seat) {
+      room.seats[source!] = seatFor('human', room.botLevel);
     }
     target.playerKey = socket.data.playerKey;
     target.accountId = socket.data.accountId ?? null;
-    target.name = socket.data.displayName;
+    target.guestKey = socket.data.guestKey ?? null;
+    target.name = name;
     target.connected = true;
-    target.socketIds.add(socket.id);
+    target.socketIds = new Set(socketIds);
     if (wasHost) {
       target.isHost = true;
-      room.hostName = socket.data.displayName;
+      room.hostName = name;
+    }
+    for (const id of socketIds) {
+      const tab = this.io.sockets.sockets.get(id) as TypedSocket | undefined;
+      if (!tab) continue;
+      tab.data.seat = seat;
+      tab.data.spectator = false;
+      const tabMember = room.members.get(id);
+      if (tabMember) {
+        tabMember.seat = seat;
+        tabMember.spectator = false;
+      }
+      room.spectators.delete(id);
     }
     member.seat = seat;
     member.spectator = false;
-    room.spectators.delete(socket.id);
     socket.data.seat = seat;
     socket.data.spectator = false;
-    this.broadcast(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -969,6 +1005,13 @@ export class RoomManager {
       }
       if (config.kind === 'empty') return { ok: false, error: `Seat ${seat} is empty.` };
     }
+    const occupiedKeys = new Set<string>();
+    for (const seat of SEATS) {
+      const key = room.seats[seat].kind === 'human' ? room.seats[seat].playerKey : null;
+      if (!key) continue;
+      if (occupiedKeys.has(key)) return { ok: false, error: 'Two seats are held by the same player.' };
+      occupiedKeys.add(key);
+    }
     room.match = createMatch({
       mode: room.scoringMode,
       startDealer: 'N',
@@ -989,8 +1032,7 @@ export class RoomManager {
     room.claimDeadline = null;
     const scoringPl = room.scoringMode === 'rubber' ? 'Rober' : room.scoringMode === 'single' ? 'Jedno rozdanie' : 'Chicago';
     this.systemChat(room, `The match has started — ${room.scoringMode} scoring.`, `Mecz rozpoczęty — punktacja: ${scoringPl}.`);
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1035,8 +1077,7 @@ export class RoomManager {
     }
     this.announcePassedOut(room, boardIndex, callsBefore);
     room.updatedAt = now();
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1068,8 +1109,7 @@ export class RoomManager {
       return { ok: false, error: error instanceof Error ? error.message : 'Illegal card.' };
     }
     room.updatedAt = now();
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1135,8 +1175,7 @@ export class RoomManager {
       `${name} asks to take back their last card.`,
       `${name} prosi o cofnięcie ostatniej karty.`
     );
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1170,8 +1209,7 @@ export class RoomManager {
       return;
     }
     room.updatedAt = now();
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   /**
@@ -1199,8 +1237,7 @@ export class RoomManager {
       `${name} objected to the takeback — the card stands. ${proposer} can ask again on their next turn.`,
       `${name} sprzeciwił się cofnięciu — karta zostaje. ${proposer} może poprosić ponownie w swojej następnej kolejce.`
     );
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private acceptUndo(room: Room, text?: string, textPl?: string): void {
@@ -1231,8 +1268,7 @@ export class RoomManager {
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private botRespondToUndo(room: Room, seat: Seat): void {
@@ -1284,10 +1320,19 @@ export class RoomManager {
     if (tricks < 0 || tricks > remaining) return { ok: false, error: 'Invalid number of tricks.' };
     room.match = proposeClaim(room.match, seat, tricks);
     room.claimAccepted.clear();
+    const claimed = currentBoard(room.match)?.play;
+    if (claimed) {
+      const humans = this.claimResponders(room, claimed).filter(
+        (responder) => room.seats[responder].kind === 'human'
+      );
+      room.claimDeadline =
+        humans.length === 0
+          ? null
+          : now() + (humans.every((responder) => room.seats[responder].connected) ? 45_000 : 12_000);
+    }
     this.clearUndo(room);
     room.updatedAt = now();
-    this.schedule(room);
-    this.broadcast(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1352,8 +1397,7 @@ export class RoomManager {
         'The takeback request was withdrawn because the player left.',
         'Wniosek o cofnięcie został wycofany, ponieważ gracz opuścił stół.'
       );
-      this.broadcast(room);
-      this.schedule(room);
+      this.sync(room);
       return;
     }
     if (!this.undoResponders(room, request).includes(seat) || request.accepted.has(seat)) return;
@@ -1363,8 +1407,7 @@ export class RoomManager {
       return;
     }
     room.updatedAt = now();
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private withdrawClaim(room: Room, text: string, textPl: string): void {
@@ -1375,8 +1418,7 @@ export class RoomManager {
     room.claimAccepted.clear();
     room.updatedAt = now();
     this.systemChat(room, text, textPl);
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private applyClaimResponse(room: Room, seat: Seat, accept: boolean): void {
@@ -1396,8 +1438,7 @@ export class RoomManager {
       }
     }
     room.updatedAt = now();
-    this.schedule(room);
-    if (room.status !== 'finished') this.broadcast(room);
+    this.sync(room);
   }
 
   concede(socket: TypedSocket): { ok: boolean; error?: string } {
@@ -1409,13 +1450,13 @@ export class RoomManager {
       return { ok: false, error: 'Wait for the takeback request to be answered.' };
     }
     const board = currentBoard(room.match);
-    if (!board?.play) return { ok: false, error: 'Play is not active.' };
-    const by = seat === board.play.dummy ? board.play.declarer : seat;
+    const play = board?.play;
+    if (!play || play.status !== 'playing') return { ok: false, error: 'Play is not active.' };
+    const by = seat === play.dummy ? play.declarer : seat;
     room.match = applyConcede(room.match, by);
     this.clearUndo(room);
     room.updatedAt = now();
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
     return { ok: true };
   }
 
@@ -1538,6 +1579,12 @@ export class RoomManager {
   rematch(socket: TypedSocket): { ok: boolean; error?: string } {
     const room = this.roomOf(socket);
     if (!room) return { ok: false, error: 'Not in a room.' };
+    if (room.status !== 'finished' || room.match?.status !== 'finished') {
+      return { ok: false, error: 'A rematch is available only after the match is complete.' };
+    }
+    if (room.finalizing) {
+      return { ok: false, error: 'The match result is still being saved. Try again in a moment.' };
+    }
     const hostSeat = SEATS.find((s) => room.seats[s].isHost);
     if (!hostSeat || room.seats[hostSeat].playerKey !== socket.data.playerKey) {
       return { ok: false, error: 'Only the host can start a rematch.' };
@@ -1582,8 +1629,7 @@ export class RoomManager {
       this.finishRoom(room);
       return;
     }
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private clearTimer(room: Room): void {
@@ -1593,14 +1639,24 @@ export class RoomManager {
     }
   }
 
+  /** Recompute clocks before broadcasting so views carry the new turn's deadline. */
+  private sync(room: Room): void {
+    this.schedule(room);
+    this.broadcast(room);
+  }
+
   schedule(room: Room): void {
     this.clearTimer(room);
+    const activeBoard = room.match ? currentBoard(room.match) : null;
+    const claimPending = Boolean(
+      activeBoard?.play && activeBoard.play.status === 'claim' && activeBoard.play.claim
+    );
     room.auctionDeadline = null;
     room.playDeadline = null;
-    room.claimDeadline = null;
+    if (!claimPending) room.claimDeadline = null;
     room.undoDeadline = room.undoRequest?.deadline ?? null;
     if (room.status !== 'playing' || !room.match) return;
-    const board = currentBoard(room.match);
+    const board = activeBoard;
     if (!board) return;
 
     if (board.status === 'scored') {
@@ -1673,11 +1729,13 @@ export class RoomManager {
           (seat) => room.seats[seat].kind === 'human' && !room.claimAccepted.has(seat)
         );
         if (pendingHumans.length === 0) return;
-        // A silent responder must not freeze the table. Use the same clock as
-        // a turn; a disconnected responder gets the shorter reconnect window.
-        const allConnected = pendingHumans.every((seat) => room.seats[seat].connected);
-        const delay = allConnected ? 45_000 : 12_000;
-        room.claimDeadline = now() + delay;
+        // Anchor the claim clock at proposal time so each acceptance does not
+        // stretch it. A silent responder must not freeze the table.
+        if (room.claimDeadline == null) {
+          const allConnected = pendingHumans.every((seat) => room.seats[seat].connected);
+          room.claimDeadline = now() + (allConnected ? 45_000 : 12_000);
+        }
+        const claimDeadline = room.claimDeadline;
         room.timer = setTimeout(
           () =>
             this.withdrawClaim(
@@ -1685,7 +1743,7 @@ export class RoomManager {
               'The claim was withdrawn because not everyone answered in time.',
               'Roszczenie zostało wycofane, ponieważ nie wszyscy odpowiedzieli na czas.'
             ),
-          delay
+          Math.max(0, claimDeadline - now())
         );
         return;
       }
@@ -1734,8 +1792,7 @@ export class RoomManager {
       }
     }
     this.announcePassedOut(room, boardIndex, callsBefore);
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private botPlay(room: Room): void {
@@ -1762,8 +1819,7 @@ export class RoomManager {
         }
       } else return;
     }
-    this.broadcast(room);
-    this.schedule(room);
+    this.sync(room);
   }
 
   private botRespondToClaim(room: Room, seat: Seat): void {
@@ -1789,8 +1845,7 @@ export class RoomManager {
         explanationPl: 'Pas — automatycznie po upływie czasu.'
       });
       this.announcePassedOut(room, boardIndex, callsBefore);
-      this.broadcast(room);
-      this.schedule(room);
+      this.sync(room);
     } catch {
       // ignore
     }
@@ -1807,8 +1862,7 @@ export class RoomManager {
     const card = [...legal].sort((a, b) => a.rank - b.rank)[0]!;
     try {
       this.applyPlay(room, seat, card, null);
-      this.broadcast(room);
-      this.schedule(room);
+      this.sync(room);
     } catch {
       // ignore
     }
@@ -1817,21 +1871,25 @@ export class RoomManager {
   private finishRoom(room: Room): void {
     if (!room.match) return;
     if (room.status === 'finished' && room.finalized) return;
+    const match = room.match;
     room.status = 'finished';
-    room.match.status = 'finished';
+    match.status = 'finished';
     this.clearUndo(room);
     room.auctionDeadline = null;
     room.playDeadline = null;
     room.claimDeadline = null;
     this.clearTimer(room);
     this.systemChat(room, 'The match is complete.', 'Mecz zakończony.');
-    if (!room.finalized && !room.finalizing) void this.finalizeRatings(room);
+    if (!room.finalized && !room.finalizing) void this.finalizeRatings(room, match);
     this.broadcast(room);
     this.sendLobbyList();
   }
 
-  private async finalizeRatings(room: Room): Promise<void> {
-    if (!room.match || room.finalizing || room.finalized) return;
+  private async finalizeRatings(room: Room, expectedMatch?: MatchState): Promise<void> {
+    const match = expectedMatch ?? room.match;
+    if (!match || match.status !== 'finished') return;
+    if (expectedMatch && room.match !== expectedMatch) return;
+    if (room.finalizing || room.finalized) return;
     room.finalizing = true;
     try {
       if (!supabaseConfigured) {
@@ -1841,12 +1899,14 @@ export class RoomManager {
       const allHuman = SEATS.every((seat) => room.seats[seat].kind === 'human');
       const allOnlineAccounts = SEATS.every((seat) => Boolean(room.seats[seat].accountId));
       if (!allHuman || !allOnlineAccounts) {
-        await this.awardCasualAchievements(room);
+        await this.awardCasualAchievements(room, match);
+        if (room.match !== match) return;
         room.finalized = true;
         return;
       }
-      if (room.match.mode !== 'chicago' && room.match.mode !== 'rubber') {
-        await this.awardCasualAchievements(room);
+      if (match.mode !== 'chicago' && match.mode !== 'rubber') {
+        await this.awardCasualAchievements(room, match);
+        if (room.match !== match) return;
         room.finalized = true;
         return;
       }
@@ -1864,34 +1924,40 @@ export class RoomManager {
             side: sideOf(seat)
           });
         }
-        const updates = computeTeamElo(players, room.match.winner);
+        if (room.match !== match) return;
+        const updates = computeTeamElo(players, match.winner);
         const deltas: Record<string, number> = {};
         for (const update of updates) deltas[update.id] = update.delta;
         room.ratingPlan = {
           updates,
           deltas,
-          playerIds: players.map((player) => player.id)
+          playerIds: players.map((player) => player.id),
+          applied: new Set()
         };
       }
       const plan = room.ratingPlan;
+      if (room.match !== match) return;
       await applyRatedGame({
-        gameId: room.match.id,
-        mode: room.match.mode,
-        scores: room.match.scores,
-        winner: room.match.winner,
+        gameId: match.id,
+        mode: match.mode,
+        scores: match.scores,
+        winner: match.winner,
         playerIds: plan.playerIds,
         deltas: plan.deltas,
-        updates: plan.updates
+        updates: plan.updates,
+        applied: plan.applied
       });
+      if (room.match !== match) return;
       this.invalidateProfileCache();
       for (const seat of SEATS) {
         const accountId = room.seats[seat].accountId!;
-        const codes = await this.matchAchievements(room, sideOf(seat));
+        const codes = await this.matchAchievements(match, sideOf(seat));
         codes.push('first_game', 'rated_game');
-        if (room.match.winner === sideOf(seat)) codes.push('first_win');
+        if (match.winner === sideOf(seat)) codes.push('first_win');
         const profile = await getProfile(accountId);
         if (profile && profile.gamesRated >= 10) codes.push('regular');
         const newly = await awardAchievements(accountId, codes);
+        if (room.match !== match) return;
         for (const target of this.membersOf(room)) {
           if (target.data.accountId !== accountId) continue;
           if (profile) target.emit('profile:update', profile);
@@ -1901,16 +1967,21 @@ export class RoomManager {
           }
         }
       }
+      if (room.match !== match) return;
       room.finalized = true;
       this.broadcast(room);
       this.schedulePresenceBroadcast();
     } catch (error) {
       room.finalizeAttempts += 1;
       console.error('[ratings] finalization failed', room.code, error);
-      if (room.finalizeAttempts < 3 && this.rooms.get(room.code) === room) {
+      if (
+        room.finalizeAttempts < 3 &&
+        this.rooms.get(room.code) === room &&
+        room.match === match
+      ) {
         await this.refreshRatingPlan(room);
         setTimeout(() => {
-          void this.finalizeRatings(room);
+          if (room.match === match) void this.finalizeRatings(room, match);
         }, 2_000 * room.finalizeAttempts);
       }
     } finally {
@@ -1927,24 +1998,29 @@ export class RoomManager {
     const plan = room.ratingPlan;
     if (!plan) return;
     try {
-      const profiles = await Promise.all(plan.updates.map((update) => getProfile(update.id)));
+      const pending = plan.updates.filter((update) => !plan.applied.has(update.id));
+      if (pending.length === 0) return;
+      const profiles = await Promise.all(pending.map((update) => getProfile(update.id)));
       if (profiles.some((profile) => !profile)) return;
-      plan.updates = refreshEloBeforeValues(
-        plan.updates,
-        profiles as Profile[]
+      const refreshed = refreshEloBeforeValues(
+        pending,
+        profiles as Profile[],
+        plan.applied
       );
+      const byId = new Map(refreshed.map((update) => [update.id, update]));
+      plan.updates = plan.updates.map((update) => byId.get(update.id) ?? update);
     } catch (refreshError) {
       console.error('[ratings] could not refresh the rating plan', room.code, refreshError);
     }
   }
 
-  private async awardCasualAchievements(room: Room): Promise<void> {
+  private async awardCasualAchievements(room: Room, match: MatchState): Promise<void> {
     for (const seat of SEATS) {
       const accountId = room.seats[seat].accountId;
       if (!accountId) continue;
-      const codes = await this.matchAchievements(room, sideOf(seat));
+      const codes = this.matchAchievements(match, sideOf(seat));
       codes.push('first_game');
-      if (room.match?.winner === sideOf(seat)) codes.push('first_win');
+      if (match.winner === sideOf(seat)) codes.push('first_win');
       const newly = await awardAchievements(accountId, codes);
       for (const target of this.membersOf(room)) {
         if (target.data.accountId !== accountId) continue;
@@ -1956,9 +2032,8 @@ export class RoomManager {
     }
   }
 
-  private matchAchievements(room: Room, side: Side): string[] {
-    if (!room.match) return [];
-    return achievementCodesForMatch(room.match, side);
+  private matchAchievements(match: MatchState, side: Side): string[] {
+    return achievementCodesForMatch(match, side);
   }
 
   hintBid(socket: TypedSocket): HintView {
@@ -2081,7 +2156,7 @@ export class RoomManager {
     if (this.rateLimited(socket, 'invite', 10, 60_000)) {
       return { ok: false, error: 'You are sending invitations too quickly.' };
     }
-    const room = this.rooms.get(code);
+    const room = this.rooms.get(code.trim().toUpperCase());
     if (!room) return { ok: false, error: 'Room not found.' };
     if (!room.members.has(socket.id)) return { ok: false, error: 'Not in this room.' };
     if (!socket.data.accountId) return { ok: false, error: 'Sign in to invite players.' };

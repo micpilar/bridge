@@ -86,10 +86,14 @@ export function CreateRoomModal({
     }
   };
 
+  const close = () => {
+    if (!busy) onClose();
+  };
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       wide={!solo}
       title={solo ? t('Sit down with three bots', 'Zasiądź do stołu z trzema botami') : t('Open a new table', 'Otwórz nowy stół')}
       subtitle={
@@ -211,7 +215,7 @@ export function CreateRoomModal({
         )}
 
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>
             {t('Cancel', 'Anuluj')}
           </button>
           <button type="button" className="btn btn-primary" onClick={submit} disabled={busy}>

@@ -19,7 +19,10 @@ export function AuthDialog() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (mode) setError(null);
+    if (mode) {
+      setError(null);
+      setBusy(false);
+    }
   }, [mode]);
 
   if (!mode) return null;
@@ -30,41 +33,42 @@ export function AuthDialog() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const value = identifier.trim();
-    if (signup) {
-      const username = normalizeUsername(value);
-      if (username.length < 3) {
-        setBusy(false);
-        setError(t('Use at least 3 characters for your username.', 'Użyj co najmniej 3 znaków w nazwie użytkownika.'));
-        return;
+    try {
+      const value = identifier.trim();
+      if (signup) {
+        const username = normalizeUsername(value);
+        if (username.length < 3) {
+          setError(t('Use at least 3 characters for your username.', 'Użyj co najmniej 3 znaków w nazwie użytkownika.'));
+          return;
+        }
+        if (!USERNAME_PATTERN.test(username)) {
+          setError(t('Use lowercase letters, numbers, or underscores only.', 'Używaj tylko małych liter, cyfr i podkreślników.'));
+          return;
+        }
+        const result = await registerAccount(username, password);
+        if (result.error) {
+          setError(localizeError(result.error, lang));
+          return;
+        }
+        notify(t('Account created. Welcome to Bridge.', 'Konto utworzone. Witaj w Bridge.'), 'success');
+        setAuthDialog(null);
+      } else {
+        if (!value) {
+          setError(t('Enter your username or email.', 'Podaj nazwę użytkownika lub e-mail.'));
+          return;
+        }
+        const result = await signIn(value, password);
+        if (result.error) {
+          setError(localizeError(result.error, lang));
+          return;
+        }
+        notify(t('Signed in. Welcome back.', 'Zalogowano. Witaj ponownie.'), 'success');
+        setAuthDialog(null);
       }
-      if (!USERNAME_PATTERN.test(username)) {
-        setBusy(false);
-        setError(t('Use lowercase letters, numbers, or underscores only.', 'Używaj tylko małych liter, cyfr i podkreślników.'));
-        return;
-      }
-      const result = await registerAccount(username, password);
+    } catch (error) {
+      setError(localizeError(error instanceof Error ? error.message : 'Could not sign in.', lang));
+    } finally {
       setBusy(false);
-      if (result.error) {
-        setError(localizeError(result.error, lang));
-        return;
-      }
-      notify(t('Account created. Welcome to Bridge.', 'Konto utworzone. Witaj w Bridge.'), 'success');
-      setAuthDialog(null);
-    } else {
-      if (!value) {
-        setBusy(false);
-        setError(t('Enter your username or email.', 'Podaj nazwę użytkownika lub e-mail.'));
-        return;
-      }
-      const result = await signIn(value, password);
-      setBusy(false);
-      if (result.error) {
-        setError(localizeError(result.error, lang));
-        return;
-      }
-      notify(t('Signed in. Welcome back.', 'Zalogowano. Witaj ponownie.'), 'success');
-      setAuthDialog(null);
     }
   };
 

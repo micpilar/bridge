@@ -7,6 +7,7 @@ import type {
   Contract,
   MatchState,
   PlayState,
+  PlayedCard,
   ScoringMode,
   Seat,
   Side,
@@ -118,6 +119,7 @@ export interface BoardPlaySummary {
   dummy: Seat;
   openingLeader: Seat;
   tricks: Trick[];
+  currentTrick: PlayedCard[];
   tricksWon: Record<Side, number>;
   status: PlayState['status'];
   claim?: PlayState['claim'];
@@ -277,7 +279,7 @@ export interface ClientToServerEvents {
   'play:undo:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim': (payload: { tricks: number }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'play:claim:respond': (payload: { accept: boolean }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
-  'play:concede': () => void;
+  'play:concede': (callback?: (result: { ok: boolean; error?: string }) => void) => void;
   'chat:send': (payload: { text: string; emote?: boolean }) => void;
   'hint:request': (callback: (hint: HintView) => void) => void;
   'invite:send': (payload: { playerId: string; code: string }, callback?: (result: { ok: boolean; error?: string }) => void) => void;
@@ -300,6 +302,8 @@ export interface ServerToClientEvents {
 
 export interface SocketData {
   playerKey: string;
+  /** Stable per-browser guest key, kept alongside an account login for rejoin. */
+  guestKey?: string;
   displayName: string;
   accountId?: string;
   profile?: Profile;

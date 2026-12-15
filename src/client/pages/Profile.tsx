@@ -4,9 +4,10 @@ import { Award, CalendarDays, Check, Loader2, LogOut, Pencil, Sparkles, Trophy, 
 import type { Achievement, GameHistoryEntry } from '../../shared/protocol';
 import { useApp } from '../store';
 import { useLang } from '../i18n';
+import { localizeError } from '../errors';
 import { signOut } from '../auth';
 import { Avatar } from '../components/Avatar';
-import { cn, formatDate, scoringLabel, sideLabel } from '../lib';
+import { cn, formatDate, ratedGamesLabel, scoringLabel, sideLabel } from '../lib';
 
 export function ProfilePage() {
   const profile = useApp((state) => state.profile);
@@ -23,6 +24,7 @@ export function ProfilePage() {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [history, setHistory] = useState<GameHistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(profile?.displayName ?? displayName);
@@ -33,19 +35,31 @@ export function ProfilePage() {
     if (!token) {
       setAchievements([]);
       setHistory([]);
+      setLoadError(null);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     const headers = { authorization: `Bearer ${token}` };
-    Promise.all([
-      fetch('/api/achievements', { headers }).then((response) => response.json()),
-      fetch('/api/history', { headers }).then((response) => response.json())
-    ])
+    const read = async (path: string) => {
+      const response = await fetch(path, { headers });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? t('Could not load the profile.', 'Nie udało się wczytać profilu.'));
+      return data;
+    };
+    Promise.all([read('/api/achievements'), read('/api/history')])
       .then(([achievementsData, historyData]) => {
         if (cancelled) return;
         setAchievements((achievementsData as { achievements?: Achievement[] }).achievements ?? []);
         setHistory((historyData as { games?: GameHistoryEntry[] }).games ?? []);
+      })
+      .catch((error: Error) => {
+        if (!cancelled) {
+          setAchievements([]);
+          setHistory([]);
+          setLoadError(localizeError(error.message, lang));
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -53,11 +67,11 @@ export function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, t]);
 
-  const saveGuestName = () => {
-    setDisplayName(name);
-    notify(t('Display name saved on this device.', 'Nazwa zapisana na tym urządzeniu.'), 'success');
+  const saveGuestName = async () => {
+    const saved = await setDisplayName(name);
+    if (saved) notify(t('Display name saved on this device.', 'Nazwa zapisana na tym urządzeniu.'), 'success');
   };
 
   const saveAccount = async () => {
@@ -72,7 +86,9 @@ export function ProfilePage() {
       const data = (await response.json()) as { profile?: typeof profile; error?: string };
       if (!response.ok || !data.profile) throw new Error(data.error ?? t('Could not save the profile.', 'Nie udało się zapisać profilu.'));
       setProfile(data.profile);
-      notify(t('Profile updated.', 'Profil zaktualizowany.'), 'success');
+      // Keep the socket-side table name in step with the account profile.
+      const renamed = await setDisplayName(data.profile.displayName);
+      if (renamed) notify(t('Profile updated.', 'Profil zaktualizowany.'), 'success');
     } catch (error) {
       notify(error instanceof Error ? error.message : t('Could not save the profile.', 'Nie udało się zapisać profilu.'), 'error');
     } finally {
@@ -101,7 +117,7 @@ export function ProfilePage() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <span className="chip gold"><Trophy size={11} /> {profile.rating} Elo</span>
                 <span className="chip">
-                  {profile.gamesRated} {profile.gamesRated === 1 ? t('rated game', 'mecz rankingowy') : t('rated games', 'meczów rankingowych')}
+                  {ratedGamesLabel(profile.gamesRated, lang)}
                 </span>
                 <span className="chip"><Award size={11} /> {earned}/{achievements.length || 7} {t('achievements', 'osiągnięć')}</span>
               </div>
@@ -139,6 +155,8 @@ export function ProfilePage() {
             {profile ? (
               loading ? (
                 <div className="empty-state"><Loader2 size={20} className="animate-spin" /></div>
+              ) : loadError ? (
+                <p className="mt-3 rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.76rem] font-semibold text-[var(--danger)]">{loadError}</p>
               ) : (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {achievements.map((achievement) => {
@@ -172,7 +190,9 @@ export function ProfilePage() {
                 </div>
                 <CalendarDays size={17} className="text-[var(--faint)]" />
               </div>
-              {history.length === 0 ? (
+              {loadError ? (
+                <p className="mt-2 rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-[0.76rem] font-semibold text-[var(--danger)]">{loadError}</p>
+              ) : history.length === 0 ? (
                 <div className="empty-state">
                   <Sparkles size={24} />
                   <p className="text-[0.8rem]">{t('No completed rated matches yet.', 'Brak zakończonych meczów rankingowych.')}</p>

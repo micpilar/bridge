@@ -102,9 +102,44 @@ export function contractLabel(contract: Contract | null, lang: Lang, withDeclare
 
 export function vulnerabilityLabel(v: Vulnerability, lang: Lang): string {
   if (v === 'none') return lang === 'pl' ? 'Nikt' : 'None';
-  if (v === 'both') return lang === 'pl' ? 'Obaj' : 'Both';
+  if (v === 'both') return lang === 'pl' ? 'Obie' : 'Both';
   if (lang === 'pl' && v === 'EW') return 'WE';
   return v;
+}
+
+/** English singular/plural and Polish one/few/many forms. */
+export function countLabel(
+  count: number,
+  lang: Lang,
+  enOne: string,
+  enMany: string,
+  plOne: string,
+  plFew: string,
+  plMany: string
+): string {
+  if (lang === 'en') return `${count} ${count === 1 ? enOne : enMany}`;
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const form = count === 1
+    ? plOne
+    : mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)
+      ? plFew
+      : plMany;
+  return `${count} ${form}`;
+}
+
+export function ratedGamesLabel(count: number, lang: Lang): string {
+  return countLabel(count, lang, 'rated game', 'rated games', 'mecz rankingowy', 'mecze rankingowe', 'meczów rankingowych');
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isVulnerableFor(v: Vulnerability, seat: Seat): boolean {

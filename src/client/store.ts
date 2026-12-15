@@ -56,6 +56,7 @@ interface AppStore {
   guestKey: string;
   displayName: string;
   players: PlayerEntry[];
+  playersError: string | null;
   hint: HintView | null;
   hintLoading: boolean;
   toast: Toast | null;
@@ -65,7 +66,7 @@ interface AppStore {
   bootstrap: () => Promise<void>;
   connect: () => void;
   disconnect: () => void;
-  setDisplayName: (name: string) => void;
+  setDisplayName: (name: string) => Promise<boolean>;
   setAuthDialog: (mode: 'signin' | 'signup' | null) => void;
   setToken: (token: string | null) => Promise<void>;
   setProfile: (profile: Profile | null) => void;
@@ -126,7 +127,7 @@ function getSocket(): TypedSocket | null {
 
 function ackPromise<T>(event: string, payload?: unknown): Promise<T> {
   return new Promise((resolve, reject) => {
-    if (!socket) return reject(new Error('Not connected'));
+    if (!socket || !socket.connected) return reject(new Error('Not connected.'));
     const timer = setTimeout(() => reject(new Error('The server did not respond.')), 12_000);
     const done = (result: T) => {
       clearTimeout(timer);
@@ -143,10 +144,82 @@ function ackPromise<T>(event: string, payload?: unknown): Promise<T> {
 export const useApp = create<AppStore>((set, get) => {
   const notify = (text: string, kind: Toast['kind'] = 'info', actionLabel?: string, action?: () => void) => {
     const shown = kind === 'error' ? localizeError(text, currentLang()) : text;
-    set({ toast: { id: Math.random().toString(36).slice(2), kind, text: shown, actionLabel, action } });
+    const id = Math.random().toString(36).slice(2);
+    set({ toast: { id, kind, text: shown, actionLabel, action } });
     window.setTimeout(() => {
-      if (get().toast?.text === shown) set({ toast: null });
+      if (get().toast?.id === id) set({ toast: null });
     }, 5200);
+  };
+
+  const fetchJson = async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+    const token = get().token;
+    const response = await fetch(path, {
+      ...options,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(options.headers ?? {})
+      }
+    });
+    const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+    if (!response.ok) throw new Error(data.error ?? 'Request failed.');
+    return data;
+  };
+
+  let authInitialized = false;
+  let lastUserId: string | null = null;
+
+  const prepareAuth = async (config: AppConfig): Promise<void> => {
+    const client = configureAuth(config.supabaseUrl, config.supabaseAnonKey);
+    if (!client || authInitialized) return;
+    authInitialized = true;
+    const session = await currentSession();
+    lastUserId = session?.user.id ?? null;
+    if (session) {
+      set({ token: session.access_token, authStatus: 'account' });
+      try {
+        const data = await fetchJson<{ profile: Profile }>('/api/me');
+        set({ profile: data.profile, displayName: data.profile.displayName });
+      } catch {
+        // The token may be stale; onAuthStateChange will retry after refresh.
+      }
+      // A delayed config retry can restore the session after the socket has
+      // already connected as a guest. Re-handshake so the seat and name follow
+      // the account identity.
+      if (socket) connect();
+    }
+    onAuthChange(async (sessionValue) => {
+      const token = sessionValue?.access_token ?? null;
+      const userId = sessionValue?.user.id ?? null;
+      const identityChanged = userId !== lastUserId;
+      lastUserId = userId;
+      set({ token, authStatus: token ? 'account' : 'guest' });
+      if (token) {
+        try {
+          const data = await fetchJson<{ profile: Profile }>('/api/me');
+          set({ profile: data.profile, displayName: data.profile.displayName });
+        } catch {
+          set({ profile: null });
+        }
+      } else {
+        set({ profile: null });
+      }
+      // A token refresh for the same account must keep the socket (and its
+      // seat) alive; only an actual identity switch needs a new handshake.
+      if (identityChanged) connect();
+      void get().refreshPlayers();
+    });
+  };
+
+  const loadConfig = async (): Promise<AppConfig | null> => {
+    try {
+      const config = await fetchJson<AppConfig>('/api/config');
+      set({ config });
+      await prepareAuth(config);
+      return config;
+    } catch {
+      return null;
+    }
   };
 
   const connect = () => {
@@ -168,6 +241,9 @@ export const useApp = create<AppStore>((set, get) => {
 
     instance.on('connect', () => {
       set({ connection: 'online' });
+      // A transient /api/config failure must not disable accounts for the
+      // whole session. Retry once the server is reachable again.
+      if (!get().config) void loadConfig();
       // Socket.IO reconnects with a new socket id. Rejoin the room the store
       // still holds so the server can reattach the reserved seat.
       const currentRoom = get().room;
@@ -196,13 +272,14 @@ export const useApp = create<AppStore>((set, get) => {
     });
     instance.on('room:list', (rooms) => set({ rooms }));
     instance.on('room:left', () => set({ room: null }));
+    instance.on('room:error', ({ message }) => notify(message, 'error'));
     instance.on('chat:message', (message: ChatMessage) => {
       const room = get().room;
       if (!room) return;
       if (room.chat.some((entry) => entry.id === message.id)) return;
       set({ room: { ...room, chat: [...room.chat, message].slice(-80) } });
     });
-    instance.on('presence:update', ({ players }) => set({ players }));
+    instance.on('presence:update', ({ players }) => set({ players, playersError: null }));
     instance.on('profile:update', (profile) => set({ profile }));
     instance.on('achievement:earned', (achievement: Achievement) => {
       const isPl = document.documentElement.lang === 'pl';
@@ -213,21 +290,6 @@ export const useApp = create<AppStore>((set, get) => {
       notify(document.documentElement.lang === 'pl' ? textPl : text);
     });
     socket = instance;
-  };
-
-  const fetchJson = async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
-    const token = get().token;
-    const response = await fetch(path, {
-      ...options,
-      headers: {
-        'content-type': 'application/json',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(options.headers ?? {})
-      }
-    });
-    const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-    if (!response.ok) throw new Error(data.error ?? 'Request failed.');
-    return data;
   };
 
   return {
@@ -242,6 +304,7 @@ export const useApp = create<AppStore>((set, get) => {
     guestKey: guestKey(),
     displayName: guestName(),
     players: [],
+    playersError: null,
     hint: null,
     hintLoading: false,
     toast: null,
@@ -250,40 +313,8 @@ export const useApp = create<AppStore>((set, get) => {
 
     bootstrap: async () => {
       if (get().booted) return;
-      try {
-        const config = await fetchJson<AppConfig>('/api/config');
-        set({ config });
-        configureAuth(config.supabaseUrl, config.supabaseAnonKey);
-        const session = await currentSession();
-        if (session) {
-          set({ token: session.access_token, authStatus: 'account' });
-          try {
-            const data = await fetchJson<{ profile: Profile }>('/api/me');
-            set({ profile: data.profile, displayName: data.profile.displayName });
-          } catch {
-            // The token may be stale; onAuthStateChange will retry after refresh.
-          }
-        }
-        onAuthChange(async (sessionValue) => {
-          const token = sessionValue?.access_token ?? null;
-          set({ token, authStatus: token ? 'account' : 'guest' });
-          if (token) {
-            try {
-              const data = await fetchJson<{ profile: Profile }>('/api/me');
-              set({ profile: data.profile, displayName: data.profile.displayName });
-            } catch {
-              set({ profile: null });
-            }
-          } else {
-            set({ profile: null });
-          }
-          connect();
-          void get().refreshPlayers();
-        });
-        set({ booted: true });
-      } catch {
-        set({ booted: true, config: null });
-      }
+      await loadConfig();
+      set({ booted: true });
       connect();
       void get().refreshPlayers();
     },
@@ -294,22 +325,44 @@ export const useApp = create<AppStore>((set, get) => {
       socket = null;
       set({ connection: 'offline' });
     },
-    setDisplayName: (name) => {
+    setDisplayName: async (name) => {
       const clean = name.trim().replace(/\s+/g, ' ').slice(0, 28) || 'Guest';
+      const previous = get().displayName;
       localStorage.setItem('bridge.name', clean);
       set({ displayName: clean });
-      if (socket) {
-        socket.auth = { get token() { return get().token ?? undefined; }, guestKey: get().guestKey, displayName: clean } as never;
-        if (get().room) {
-          socket.emit('profile:rename', { displayName: clean });
+      const current = socket;
+      if (current) {
+        const applyAuth = (nextName: string) => {
+          current.auth = ((cb: (data: { token?: string; guestKey: string; displayName: string }) => void) => {
+            cb({ token: get().token ?? undefined, guestKey: get().guestKey, displayName: nextName });
+          }) as never;
+        };
+        applyAuth(clean);
+        if (current.connected) {
+          try {
+            const result = await ackPromise<{ ok: boolean; error?: string }>('profile:rename', { displayName: clean });
+            if (!result.ok) {
+              localStorage.setItem('bridge.name', previous);
+              set({ displayName: previous });
+              applyAuth(previous);
+              notify(result.error ?? 'Could not change the display name.', 'error');
+              return false;
+            }
+          } catch (error) {
+            localStorage.setItem('bridge.name', previous);
+            set({ displayName: previous });
+            applyAuth(previous);
+            notify(error instanceof Error ? error.message : 'Could not change the display name.', 'error');
+            return false;
+          }
         }
       }
+      return true;
     },
     setAuthDialog: (mode) => set({ authDialog: mode }),
     setToken: async (token) => {
       set({ token, authStatus: token ? 'account' : 'guest' });
       if (token) await get().refreshProfile();
-      connect();
       void get().refreshPlayers();
     },
     setProfile: (profile) => set({ profile }),
@@ -325,9 +378,10 @@ export const useApp = create<AppStore>((set, get) => {
     refreshPlayers: async () => {
       try {
         const data = await fetchJson<{ players?: PlayerEntry[] }>('/api/players');
-        set({ players: data.players ?? [] });
-      } catch {
+        set({ players: data.players ?? [], playersError: null });
+      } catch (error) {
         // Presence updates over the socket will fill the list when available.
+        set({ playersError: error instanceof Error ? error.message : 'Could not load the player directory.' });
       }
     },
     setHint: (hint) => set({ hint }),
@@ -372,7 +426,7 @@ export const useApp = create<AppStore>((set, get) => {
     },
 
     leaveRoom: () => {
-      socket?.emit('room:leave');
+      if (socket?.connected) socket.emit('room:leave');
       set({ room: null, hint: null });
     },
 
@@ -416,7 +470,9 @@ export const useApp = create<AppStore>((set, get) => {
         notify(error instanceof Error ? error.message : 'Could not start the rematch.', 'error');
       }
     },
-    nextBoard: () => socket?.emit('room:next'),
+    nextBoard: () => {
+      if (socket?.connected) socket.emit('room:next');
+    },
 
     call: async (call) => {
       try {
@@ -507,7 +563,11 @@ export const useApp = create<AppStore>((set, get) => {
     },
 
     sendChat: (text, emote = false) => {
-      socket?.emit('chat:send', { text, emote });
+      if (!socket?.connected) {
+        notify('Not connected.', 'error');
+        return;
+      }
+      socket.emit('chat:send', { text, emote });
     },
 
     requestHint: async () => {
